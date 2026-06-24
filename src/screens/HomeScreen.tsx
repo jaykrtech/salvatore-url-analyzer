@@ -14,7 +14,8 @@ import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { isValidFormat } from '../utils/validators';
+import { isValidUrl } from '../utils/validators';
+import { normalizeUrl } from '../utils/normalizer';
 import { analyzeUrl } from '../services/urlAnalyzer';
 
 export default function HomeScreen() {
@@ -31,7 +32,7 @@ export default function HomeScreen() {
       return;
     }
 
-    if (!isValidFormat(url)) {
+    if (!isValidUrl(normalizeUrl(url))) {
       setError('Invalid URL format');
       return;
     }

@@ -1,10 +1,10 @@
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { BrandImpersonationReport } from '../services/brandImpersonation';
+import { HeuristicResult } from '../types/engine';
 import { useRouter } from 'expo-router';
 
 interface Props {
-  report: BrandImpersonationReport;
+  signals: HeuristicResult[];
 }
 
 /**
@@ -16,9 +16,9 @@ interface Props {
  *  - actual registered domain
  *  - each detection type and its explanation
  */
-export const BrandImpersonationCard = ({ report }: Props) => {
+export const BrandImpersonationCard = ({ signals }: Props) => {
   const router = useRouter();
-  if (!report.detected) return null;
+  if (!signals || signals.length === 0) return null;
 
   const openInfo = (signalId: string) => {
     router.push({ pathname: '/threat-info', params: { focusId: signalId } });
@@ -37,33 +37,9 @@ export const BrandImpersonationCard = ({ report }: Props) => {
         </View>
       </View>
 
-      {/* Domain comparison */}
-      <View style={styles.domainBox}>
-        <View style={styles.domainRow}>
-          <Text style={styles.domainLabel}>Submitted Domain</Text>
-          <Text style={styles.domainValue}>{report.actualDomain}</Text>
-        </View>
-        {report.officialDomain && (
-          <View style={styles.domainRow}>
-            <Text style={styles.domainLabel}>Official Domain</Text>
-            <Text style={[styles.domainValue, { color: '#22c55e' }]}>
-              {report.officialDomain}
-            </Text>
-          </View>
-        )}
-        {report.targetBrand && (
-          <View style={styles.domainRow}>
-            <Text style={styles.domainLabel}>Impersonating</Text>
-            <Text style={[styles.domainValue, { color: '#f97316' }]}>
-              {report.targetBrand}
-            </Text>
-          </View>
-        )}
-      </View>
-
       {/* Individual signals */}
       <Text style={styles.signalsTitle}>Detection Techniques</Text>
-      {report.signals.map((signal, i) => (
+      {signals.map((signal, i) => (
         <View key={i} style={styles.signalRow}>
           <View style={styles.signalBullet} />
           <View style={styles.signalContent}>

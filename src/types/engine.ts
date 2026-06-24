@@ -1,3 +1,8 @@
+/**
+ * src/types/engine.ts
+ * Core Application Backend Interfaces
+ */
+
 export type SeverityTier = 'critical' | 'strong' | 'moderate' | 'weak';
 
 export interface HeuristicResult {
@@ -9,9 +14,13 @@ export interface HeuristicResult {
   explanation: string;
 }
 
-export const TIER_MULTIPLIERS: Record<SeverityTier, number> = {
-  critical: 2.5,
-  strong: 1.8,
-  moderate: 1.2,
-  weak: 0.7,
-};
+// Add this interface to clear the ParsedUrl type error
+export interface ParsedUrl {
+  protocol: string;
+  hostname: string;
+  subdomains: string[];
+  rootDomain: string;
+  tld: string;
+  path: string;
+  query: string;
+}

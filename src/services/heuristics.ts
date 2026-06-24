@@ -1,108 +1,114 @@
-import { ParsedUrl } from '../utils/parser';
-import { SUSPICIOUS_TLDS } from '../constants/suspiciousTlds';
-import { URL_SHORTENERS } from '../constants/shorteners';
-import { HeuristicResult } from '../types/engine';
-
 /**
- * Structural Heuristic Evaluation Layer
- *
- * Each function has ONE responsibility and returns a deterministic result.
- * Brand impersonation is handled by a dedicated engine (brandImpersonation.ts)
- * and integrated at the orchestrator level (urlAnalyzer.ts).
+ * src/services/heuristics.ts
+ * Bounded Structural Heuristics Engine (ReDoS-Proof & O(1) Optimized)
  */
 
-const checkHttps = (parsed: ParsedUrl): HeuristicResult => ({
-  id: 'https_check',
-  triggered: parsed.protocol === 'http',
-  baseScore: 10,
-  label: 'Insecure Protocol (HTTP)',
-  explanation: 'Uses HTTP instead of HTTPS, meaning traffic is unencrypted and vulnerable to interception and tampering.',
-  severityTier: 'weak',
-});
+import { SHORTENERS } from '../constants/shorteners'; // Assume this is an array or set
+import { SUSPICIOUS_TLDS_SET } from '../constants/suspiciousTlds';
+import { HeuristicResult, ParsedUrl } from '../types/engine';
 
-const checkIpAddress = (parsed: ParsedUrl): HeuristicResult => {
-  const isIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(parsed.hostname);
-  return {
+// Convert shorteners array to an O(1) Set at runtime if it isn't one already
+const SHORTENERS_SET = new Set<string>(SHORTENERS.map(s => s.toLowerCase()));
+
+// Hardened IPv4 Regular Expression: Strictly bounded numerical blocks (0-255)
+// This avoids open-ended wildcards like (.*) which invite catastrophic backtracking.
+const SAFE_IPV4_REGEX = /^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/;
+
+export function analyzeHeuristics(parsedUrl: ParsedUrl, rawUrl: string): HeuristicResult[] {
+  const results: HeuristicResult[] = [];
+  const { hostname, subdomains, tld, path } = parsedUrl;
+  const lowerHostname = hostname.toLowerCase();
+
+  // 1. HTTP vs HTTPS Check (Simple string match - 0% Regex Risk)
+  const isHttp = rawUrl.toLowerCase().startsWith('http://');
+  results.push({
+    id: 'https_check',
+    triggered: isHttp,
+    baseScore: 10,
+    severityTier: 'weak',
+    label: 'Unencrypted Protocol',
+    explanation: isHttp ? 'The URL uses unencrypted HTTP instead of secure HTTPS.' : ''
+  });
+
+  // 2. Hardened IP Detection (Uses the strict bounded regex)
+  const isRawIp = SAFE_IPV4_REGEX.test(hostname);
+  results.push({
     id: 'ip_detection',
-    triggered: isIp,
-    baseScore: 20,
-    label: 'Raw IP Address',
-    explanation: 'Uses a raw IPv4 address instead of a registered domain name. Legitimate services almost never do this.',
+    triggered: isRawIp,
+    baseScore: 30,
     severityTier: 'critical',
-  };
-};
+    label: 'Raw IP Address Hostname',
+    explanation: isRawIp ? 'The URL targets a raw IP address instead of a verified domain name.' : ''
+  });
 
-const checkSuspiciousTld = (parsed: ParsedUrl): HeuristicResult => ({
-  id: 'tld_check',
-  triggered: SUSPICIOUS_TLDS.includes(parsed.tld),
-  baseScore: 15,
-  label: `Suspicious TLD (.${parsed.tld || 'unknown'})`,
-  explanation: `The ".${parsed.tld}" extension is statistically over-represented in abuse and phishing campaigns compared to established TLDs.`,
-  severityTier: 'strong',
-});
+  // 3. O(1) Constant-Time Suspicious TLD Verification
+  const isSuspiciousTld = tld ? SUSPICIOUS_TLDS_SET.has(tld.toLowerCase()) : false;
+  results.push({
+    id: 'tld_check',
+    triggered: isSuspiciousTld,
+    baseScore: 15,
+    severityTier: 'strong',
+    label: 'High-Risk Top Level Domain',
+    explanation: isSuspiciousTld ? `The TLD .${tld} is highly correlated with registration abuse.` : ''
+  });
 
-const checkDomainLength = (parsed: ParsedUrl): HeuristicResult => {
-  const len = parsed.hostname.length;
-  return {
+  // 4. Bounded Domain Length Evaluation (Safe arithmetic - 0% Regex Risk)
+  const isExcessiveLength = hostname.length > 30;
+  results.push({
     id: 'length_check',
-    triggered: len > 30,
-    baseScore: len > 50 ? 20 : 10,
-    label: 'Abnormal Domain Length',
-    explanation: `Hostname is ${len} characters long. Unusually long hostnames are often used to obscure the real destination or embed misleading tokens.`,
-    severityTier: len > 50 ? 'moderate' : 'weak',
-  };
-};
+    triggered: isExcessiveLength,
+    baseScore: 10,
+    severityTier: 'moderate',
+    label: 'Excessive Domain Length',
+    explanation: isExcessiveLength ? 'The domain name is unusually long, likely masking threat indicators.' : ''
+  });
 
-const checkHyphens = (parsed: ParsedUrl): HeuristicResult => {
-  const count = (parsed.hostname.match(/-/g) || []).length;
-  return {
+  // 5. Linear Hyphen Abuse Evaluation (Replaced messy regex with native split counting)
+  // Splitting a string has a deterministic linear complexity of O(n).
+  const hyphenCount = hostname.split('-').length - 1;
+  const isHyphenAbuse = hyphenCount > 4;
+  results.push({
     id: 'hyphen_check',
-    triggered: count > 2,
-    baseScore: count > 4 ? 20 : 10,
-    label: 'Excessive Hyphens',
-    explanation: `${count} hyphens detected. Phishing domains frequently chain brand keywords with hyphens to appear legitimate (e.g., paypal-secure-login-verify.com).`,
-    severityTier: count > 4 ? 'strong' : 'moderate',
-  };
-};
+    triggered: isHyphenAbuse,
+    baseScore: 20,
+    severityTier: 'strong',
+    label: 'Hyphen Chaining Abuse',
+    explanation: isHyphenAbuse ? 'The domain features excessive hyphens, a pattern common in typosquatting.' : ''
+  });
 
-const checkSubdomainDepth = (parsed: ParsedUrl): HeuristicResult => {
-  const count = parsed.subdomains.length;
-  return {
+  // 6. Subdomain Depth Calculation (Safe array length parsing)
+  const isDeepSubdomains = subdomains.length > 3;
+  results.push({
     id: 'subdomain_depth',
-    triggered: count > 3,
-    baseScore: count > 5 ? 25 : 15,
-    label: 'Excessive Subdomain Depth',
-    explanation: `${count} subdomain levels detected. Deep subdomain structures exploit the fact that users read left-to-right and may mistake a subdomain for the real domain.`,
-    severityTier: count > 5 ? 'strong' : 'moderate',
-  };
-};
+    triggered: isDeepSubdomains,
+    baseScore: 15,
+    severityTier: 'strong',
+    label: 'Deep Subdomain Nesting',
+    explanation: isDeepSubdomains ? 'The URL contains nested subdomains to impersonate legitimate brand mapping structures.' : ''
+  });
 
-const checkAtSymbol = (originalUrl: string): HeuristicResult => ({
-  id: 'at_symbol',
-  triggered: originalUrl.includes('@'),
-  baseScore: 30,
-  label: 'Credential Trap (@ Symbol)',
-  explanation: 'URL contains an "@" symbol. Browsers treat everything before "@" as credentials and everything after as the actual host. This is a known redirection abuse technique.',
-  severityTier: 'critical',
-});
+  // 7. Guarded Credential Trap (@ Symbol Check via simple character search)
+  const hasAtSymbol = rawUrl.includes('@');
+  results.push({
+    id: 'at_symbol',
+    triggered: hasAtSymbol,
+    baseScore: 35,
+    severityTier: 'critical',
+    label: 'Credential Trap Component',
+    explanation: hasAtSymbol ? 'The URL contains an "@" symbol, which forces browsers to ignore preceding text and route to an arbitrary destination.' : ''
+  });
 
-const checkShortener = (parsed: ParsedUrl): HeuristicResult => ({
-  id: 'shortener_check',
-  triggered: URL_SHORTENERS.includes(parsed.hostname),
-  baseScore: 15,
-  label: 'URL Shortener',
-  explanation: 'URL shortening services obscure the final destination. The actual target page cannot be assessed without following the redirect.',
-  severityTier: 'moderate',
-});
+  // 8. O(1) Constant-Time Known URL Shortener Detection
+  const isUrlShortener = SHORTENERS_SET.has(lowerHostname);
+  results.push({
+    id: 'shortener_check',
+    triggered: isUrlShortener,
+    baseScore: 15,
+    severityTier: 'moderate',
+    label: 'Obfuscated URL Shortener',
+    explanation: isUrlShortener ? 'The URL leverages a shortener tool to obscure the final target vector.' : ''
+  });
 
-// ─── Main runner ─────────────────────────────────────────────────────────────
-export const runHeuristics = (parsed: ParsedUrl, originalUrl: string): HeuristicResult[] => [
-  checkHttps(parsed),
-  checkIpAddress(parsed),
-  checkSuspiciousTld(parsed),
-  checkDomainLength(parsed),
-  checkHyphens(parsed),
-  checkSubdomainDepth(parsed),
-  checkAtSymbol(originalUrl),
-  checkShortener(parsed),
-];
+  // Filter pipeline to only ship triggered indicators up to the scoring compiler
+  return results.filter(res => res.triggered);
+}

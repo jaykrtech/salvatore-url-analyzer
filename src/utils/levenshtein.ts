@@ -1,32 +1,58 @@
 /**
- * Levenshtein Edit Distance
- *
- * Computes the minimum number of single-character edits (insertions,
- * deletions, or substitutions) required to transform string `a` into `b`.
- *
- * Used by the brand impersonation engine to catch typosquatting
- * variations like "gooogle.com" or "gogle.com".
- *
- * Time complexity: O(m * n) — perfectly acceptable for short domain tokens.
+ * src/utils/levenshtein.ts
+ * Bounded Levenshtein Distance Algorithm with O(1) Memory & Early Row Breakout
  */
-export const levenshteinDistance = (a: string, b: string): number => {
-  const m = a.length;
-  const n = b.length;
 
-  // Build the DP matrix
-  const dp: number[][] = Array.from({ length: m + 1 }, (_, i) =>
-    Array.from({ length: n + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0))
-  );
+export function getBoundedLevenshtein(str1: string, str2: string, maxThreshold: number = 2): number {
+  const len1 = str1.length;
+  const len2 = str2.length;
 
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      if (a[i - 1] === b[j - 1]) {
-        dp[i][j] = dp[i - 1][j - 1];
-      } else {
-        dp[i][j] = 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
-      }
-    }
+  // Quick optimization: If the absolute length difference exceeds our threshold,
+  // it's mathematically impossible to be a close match. Exit instantly.
+  if (Math.abs(len1 - len2) > maxThreshold) {
+    return maxThreshold + 1;
   }
 
-  return dp[m][n];
-};
+  // Optimize space complexity from an O(n*m) full grid to just two rows: O(min(n,m))
+  let prevRow = new Int32Array(len2 + 1);
+  let currRow = new Int32Array(len2 + 1);
+
+  // Initialize the first row
+  for (let j = 0; j <= len2; j++) {
+    prevRow[j] = j;
+  }
+
+  // Iterate through the rows of the implicit edit matrix
+  for (let i = 1; i <= len1; i++) {
+    currRow[0] = i;
+    let rowMinElement = currRow[0]; // Track the lowest edit value found in this row
+
+    for (let j = 1; j <= len2; j++) {
+      const cost = str1[i - 1] === str2[j - 1] ? 0 : 1;
+      
+      currRow[j] = Math.min(
+        currRow[j - 1] + 1,      // Insertion
+        prevRow[j] + 1,          // Deletion
+        prevRow[j - 1] + cost    // Substitution
+      );
+
+      if (currRow[j] < rowMinElement) {
+        rowMinElement = currRow[j];
+      }
+    }
+
+    // CRITICAL SECURITY BREAKOUT: If the minimum edit cost across this entire row 
+    // already exceeds our target threshold (2), any further calculations down this branch
+    // will only increase or maintain that cost. Break out early to save CPU!
+    if (rowMinElement > maxThreshold) {
+      return maxThreshold + 1;
+    }
+
+    // Swap row buffers for the next cycle
+    const temp = prevRow;
+    prevRow = currRow;
+    currRow = temp;
+  }
+
+  return prevRow[len2];
+}

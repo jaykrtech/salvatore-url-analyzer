@@ -1,15 +1,22 @@
 /**
- * Basic format validation before expensive analysis.
+ * src/utils/validators.ts
+ * Fail-safe URL Structural Validator
  */
-export const isValidFormat = (url: string): boolean => {
-  if (!url || typeof url !== 'string') return false;
-  const trimmed = url.trim();
-  if (!trimmed) return false;
 
-  // Broad check: must have a dot and at least 3 chars after protocol
-  // This is a "fail-fast" check, not a full security check.
-  const basicRegex = /^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
-  const withProtocol = trimmed.replace(/^https?:\/\//i, '');
-  
-  return basicRegex.test(withProtocol);
-};
+export function isValidUrl(urlToTest: string): boolean {
+  if (!urlToTest || urlToTest.length === 0) {
+    return false;
+  }
+
+  try {
+    // Leverage the runtime's native, compiled C++ URL processing layer
+    // This is immune to custom JavaScript regular expression injection and backtracking exploits.
+    const parsed = new URL(urlToTest);
+    
+    // Ensure it contains a valid protocol target structure
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch (e) {
+    // Catches completely malformed strings that cannot be securely decomposed
+    return false;
+  }
+}

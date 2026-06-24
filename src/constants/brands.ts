@@ -67,3 +67,8 @@ export const BRAND_NAMES: string[] = [
     Object.entries(TRUSTED_DOMAINS).map(([domain]) => domain.split('.')[0])
   ),
 ];
+
+// Pre-compile the Set right here at the source!
+export const BRAND_NAMES_SET = new Set<string>(
+  BRAND_NAMES.map(b => b.toLowerCase())
+);

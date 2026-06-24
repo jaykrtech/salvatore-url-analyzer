@@ -1,10 +1,10 @@
 import { normalizeUrl } from '../utils/normalizer';
 import { parseUrl } from '../utils/parser';
-import { runHeuristics } from './heuristics';
-import { runBrandImpersonation, BrandImpersonationReport } from './brandImpersonation';
+import { analyzeHeuristics } from './heuristics';
+import { analyzeBrandImpersonation } from './brandImpersonation';
 import { calculateScore, ScoringOutput } from './scoringEngine';
 import { runEntropyAnalysis } from './entropyEngine';
-import { analyzePath, PathAnalysisReport } from './pathAnalyzer';
+import { analyzePathAndQuery } from './pathAnalyzer';
 import { runSuppressionValidation, SuppressionReport } from './suppressionEngine';
 import { HeuristicResult } from '../types/engine';
 
@@ -12,10 +12,10 @@ export interface AnalysisReport {
   url: string;
   normalizedUrl: string;
   score: ScoringOutput;
-  findings: HeuristicResult[];          // Triggered structural & entropy heuristics
-  impersonation: BrandImpersonationReport; // Brand impersonation analysis
-  pathAnalysis: PathAnalysisReport;     // Path & Query semantics
-  suppression: SuppressionReport;       // False positive suppression results
+  findings: HeuristicResult[];        // Triggered structural & entropy heuristics
+  impersonation: HeuristicResult[];   // Brand impersonation signals
+  pathAnalysis: HeuristicResult[];    // Path & Query semantic signals
+  suppression: SuppressionReport;     // False positive suppression results
   timestamp: number;
 }
 
@@ -33,20 +33,19 @@ export const analyzeUrl = (inputUrl: string): AnalysisReport => {
   const parsed = parseUrl(normalizedUrl);
 
   // Stage 3: Feature Extraction (Detection Layer)
-  const heuristics = runHeuristics(parsed, inputUrl);
+  const heuristics = analyzeHeuristics(parsed, inputUrl);
   const entropy = runEntropyAnalysis(parsed);
-  const pathReport = analyzePath(parsed, inputUrl);
-  const impersonation = runBrandImpersonation(parsed);
+  const pathSignals = analyzePathAndQuery(parsed, inputUrl);
+  const impersonationSignals = analyzeBrandImpersonation(parsed);
 
   // Stage 4: Trust Validation Layer (Suppression Engine)
-  const suppression = runSuppressionValidation(parsed, pathReport, entropy);
+  const suppression = runSuppressionValidation(parsed, pathSignals, entropy);
 
   // Stage 5: Weighted Accumulation Layer (Scoring Engine)
-  const score = calculateScore(heuristics, impersonation, entropy, pathReport, suppression);
+  const score = calculateScore(heuristics, impersonationSignals, entropy, pathSignals, suppression);
 
-  // Aggregate findings for the UI (excluding path signals which have their own card, 
-  // and impersonation which has its own card).
-  const findings = heuristics.filter((h) => h.triggered);
+  // Aggregate structural & entropy findings for the UI
+  const findings = [...heuristics];
   if (entropy && entropy.triggered) {
     findings.push(entropy);
   }
@@ -56,8 +55,8 @@ export const analyzeUrl = (inputUrl: string): AnalysisReport => {
     normalizedUrl,
     score,
     findings,
-    impersonation,
-    pathAnalysis: pathReport,
+    impersonation: impersonationSignals,
+    pathAnalysis: pathSignals,
     suppression,
     timestamp: Date.now(),
   };

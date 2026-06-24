@@ -1,6 +1,4 @@
 import { HeuristicResult } from '../types/engine';
-import { BrandImpersonationReport } from './brandImpersonation';
-import { PathAnalysisReport } from './pathAnalyzer';
 import { SuppressionReport } from './suppressionEngine';
 
 export type RiskLevel = 'Low' | 'Moderate' | 'High' | 'Critical';
@@ -62,9 +60,9 @@ const mapConfidence = (score: number): ConfidenceLevel => {
 
 export const calculateScore = (
   structuralHeuristics: HeuristicResult[],
-  impersonation: BrandImpersonationReport,
+  impersonationSignals: HeuristicResult[],
   entropyResult: HeuristicResult | null,
-  pathReport: PathAnalysisReport,
+  pathSignals: HeuristicResult[],
   suppression: SuppressionReport
 ): ScoringOutput => {
   let riskAccumulator = 0;
@@ -95,14 +93,15 @@ export const calculateScore = (
   };
 
   structuralHeuristics.forEach(addSignal);
-  impersonation.signals.forEach(addSignal);
+  impersonationSignals.forEach(addSignal);
   if (entropyResult) addSignal(entropyResult);
-  pathReport.signals.forEach(addSignal);
+  pathSignals.forEach(addSignal);
 
   // Correlation Boost: Impersonation + Suspicious TLD + No trusted root
+  const impersonationDetected = impersonationSignals.length > 0;
   if (
     !suppression.isTrustedRoot &&
-    impersonation.detected &&
+    impersonationDetected &&
     structuralHeuristics.some(h => h.id === 'tld_check' && h.triggered)
   ) {
     riskAccumulator += 15;

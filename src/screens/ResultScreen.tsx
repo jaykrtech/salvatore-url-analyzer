@@ -25,8 +25,8 @@ export default function ResultScreen() {
 
   const totalFindings =
     report.findings.length +
-    (report.impersonation.detected ? 1 : 0) +
-    (report.pathAnalysis.detected ? 1 : 0);
+    report.impersonation.length +
+    report.pathAnalysis.length;
 
   return (
     <LinearGradient colors={['#0f172a', '#064e3b']} style={styles.container}>
@@ -69,13 +69,13 @@ export default function ResultScreen() {
         )}
 
         {/* ── Brand Impersonation (if detected) */}
-        {report.impersonation.detected && (
-          <BrandImpersonationCard report={report.impersonation} />
+        {report.impersonation.length > 0 && (
+          <BrandImpersonationCard signals={report.impersonation} />
         )}
 
         {/* ── Path Semantics (if detected) */}
-        {report.pathAnalysis.detected && (
-          <PathAnalysisCard report={report.pathAnalysis} />
+        {report.pathAnalysis.length > 0 && (
+          <PathAnalysisCard signals={report.pathAnalysis} />
         )}
 
         {/* ── Structural & Entropy Findings ──────────── */}

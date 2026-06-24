@@ -1,9 +1,4 @@
-export const URL_SHORTENERS = [
-  'bit.ly',
-  'tinyurl.com',
-  't.co',
-  'rebrand.ly',
-  'is.gd',
-  'buff.ly',
-  'ow.ly',
+// src/constants/shorteners.ts
+export const SHORTENERS = [
+  'bit.ly', 'tinyurl.com', 't.co', 'ow.ly', 'goo.gl', 'is.gd', 'buff.ly'
 ];

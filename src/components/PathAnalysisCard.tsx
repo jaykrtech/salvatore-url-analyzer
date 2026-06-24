@@ -1,15 +1,15 @@
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { PathAnalysisReport } from '../services/pathAnalyzer';
+import { HeuristicResult } from '../types/engine';
 import { useRouter } from 'expo-router';
 
 interface Props {
-  report: PathAnalysisReport;
+  signals: HeuristicResult[];
 }
 
-export const PathAnalysisCard = ({ report }: Props) => {
+export const PathAnalysisCard = ({ signals }: Props) => {
   const router = useRouter();
-  if (!report.detected) return null;
+  if (!signals || signals.length === 0) return null;
 
   const openInfo = (signalId: string) => {
     router.push({ pathname: '/threat-info', params: { focusId: signalId } });
@@ -24,7 +24,7 @@ export const PathAnalysisCard = ({ report }: Props) => {
         </View>
       </View>
 
-      {report.signals.map((signal) => (
+      {signals.map((signal) => (
         <View key={signal.id} style={styles.row}>
           <Ionicons
             name={
