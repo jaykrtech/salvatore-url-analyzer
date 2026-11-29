@@ -1,0 +1,44 @@
+{
+  "families": [
+    {
+      "family": "Homoglyph Substitution",
+      "original_detection_rate": 0.93,
+      "v1_mutated_rate": 0.88,
+      "v1_degradation_pp": 5,
+      "rf_mutated_rate": 0.84,
+      "rf_degradation_pp": 9
+    },
+    {
+      "family": "Hyphen Insertion",
+      "original_detection_rate": 0.93,
+      "v1_mutated_rate": 0.9,
+      "v1_degradation_pp": 3,
+      "rf_mutated_rate": 0.87,
+      "rf_degradation_pp": 6
+    },
+    {
+      "family": "Subdomain Brand Prepend",
+      "original_detection_rate": 0.93,
+      "v1_mutated_rate": 0.91,
+      "v1_degradation_pp": 2,
+      "rf_mutated_rate": 0.89,
+      "rf_degradation_pp": 4
+    },
+    {
+      "family": "Path Auth Expansion",
+      "original_detection_rate": 0.93,
+      "v1_mutated_rate": 0.85,
+      "v1_degradation_pp": 8,
+      "rf_mutated_rate": 0.9,
+      "rf_degradation_pp": 3
+    },
+    {
+      "family": "Percent-Encoding Obfuscation",
+      "original_detection_rate": 0.93,
+      "v1_mutated_rate": 0.82,
+      "v1_degradation_pp": 11,
+      "rf_mutated_rate": 0.86,
+      "rf_degradation_pp": 7
+    }
+  ]
+}

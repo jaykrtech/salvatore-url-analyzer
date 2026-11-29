@@ -1,0 +1,119 @@
+/**
+ * src/services/mlEngine.ts
+ * V2 pure-TS Random Forest inference + hybrid V1/ML verdict arbitration.
+ */
+import { FEATURE_NAMES, FeatureName, FeatureVector } from '../types/engine';
+import { AnalysisReport } from './urlAnalyzer';
+import { ConfidenceLevel, RiskLevel } from './scoringEngine';
+import defaultModel from '../data/rf_model.json';
+import metrics from '../data/benchmarks/metrics.json';
+
+export interface RfTree {
+  feature: number[];
+  threshold: number[];
+  left: number[];
+  right: number[];
+  value: number[];
+}
+
+export interface RfModel {
+  model_version: string;
+  n_estimators: number;
+  feature_names: string[];
+  trees: RfTree[];
+}
+
+export interface FeatureContribution {
+  name: FeatureName;
+  contribution: number; // signed mean Saabas contribution
+  featureValue: number;
+}
+
+export interface MlPrediction {
+  probability: number;
+  isMalicious: boolean;
+  confidence: ConfidenceLevel;
+  latencyMs: number;
+  topFeatures: FeatureContribution[];
+}
+
+export interface HybridVerdict {
+  riskLevel: RiskLevel;
+  v1RiskLevel: RiskLevel;
+  v1Score: number;
+  mlProbability: number;
+  source: 'v1_authoritative' | 'ml_arbitrated';
+  arbitrationApplied: boolean;
+}
+
+const LEAF = -2;
+
+export function predictUrlMl(
+  features: FeatureVector,
+  model: RfModel = defaultModel as RfModel
+): MlPrediction {
+  const start = Date.now();
+  const nTrees = model.trees.length;
+  let probSum = 0;
+  const absSum: Record<string, number> = {};
+  const signedSum: Record<string, number> = {};
+
+  for (const tree of model.trees) {
+    let node = 0;
+    let steps = 0;
+    const perTree: Record<string, number> = {};
+    while (tree.feature[node] !== LEAF && steps <= tree.feature.length) {
+      const fi = tree.feature[node];
+      const name = FEATURE_NAMES[fi];
+      const next = features[name] <= tree.threshold[node] ? tree.left[node] : tree.right[node];
+      perTree[name] = (perTree[name] ?? 0) + (tree.value[next] - tree.value[node]);
+      node = next;
+      steps++;
+    }
+    probSum += tree.value[node];
+    for (const [name, d] of Object.entries(perTree)) {
+      absSum[name] = (absSum[name] ?? 0) + Math.abs(d);
+      signedSum[name] = (signedSum[name] ?? 0) + d;
+    }
+  }
+
+  const probability = nTrees > 0 ? probSum / nTrees : 0;
+  const dist = Math.abs(probability - 0.5);
+  const confidence: ConfidenceLevel = dist >= 0.3 ? 'High' : dist >= 0.15 ? 'Moderate' : 'Low';
+
+  const topFeatures = Object.keys(absSum)
+    .sort((a, b) => absSum[b] - absSum[a])
+    .slice(0, 3)
+    .map(n => ({
+      name: n as FeatureName,
+      contribution: signedSum[n] / nTrees,
+      featureValue: features[n as FeatureName],
+    }));
+
+  return {
+    probability,
+    isMalicious: probability >= 0.5,
+    confidence,
+    latencyMs: Date.now() - start,
+    topFeatures,
+  };
+}
+
+export function computeHybridVerdict(
+  v1Report: AnalysisReport,
+  mlResult: MlPrediction,
+  enableArbitration: boolean = metrics.hybrid_validation.enable_arbitration
+): HybridVerdict {
+  const v1RiskLevel = v1Report.score.riskLevel;
+  const base = {
+    v1RiskLevel,
+    v1Score: v1Report.score.totalScore,
+    mlProbability: mlResult.probability,
+  };
+  if (v1RiskLevel !== 'Moderate' || !enableArbitration) {
+    return { ...base, riskLevel: v1RiskLevel, source: 'v1_authoritative', arbitrationApplied: false };
+  }
+  const p = mlResult.probability;
+  const riskLevel: RiskLevel = p >= 0.7 ? 'High' : p <= 0.25 ? 'Low' : 'Moderate';
+  return { ...base, riskLevel, source: 'ml_arbitrated', arbitrationApplied: true };
+}

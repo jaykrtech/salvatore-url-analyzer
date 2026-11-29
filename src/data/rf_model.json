@@ -1,0 +1,102 @@
+{
+ "model_version": "rf_mock_v1",
+ "n_estimators": 2,
+ "feature_names": [
+  "url_length",
+  "hostname_length",
+  "path_length",
+  "query_length",
+  "subdomain_depth",
+  "hostname_hyphen_count",
+  "hostname_digit_ratio",
+  "hostname_vowel_ratio",
+  "path_encoding_count",
+  "has_at_symbol",
+  "is_http_protocol",
+  "is_ipv4_host",
+  "is_suspicious_tld",
+  "is_url_shortener",
+  "is_trusted_root",
+  "has_subdomain_brand_confusion",
+  "has_char_substitution_brand",
+  "min_brand_levenshtein_dist",
+  "auth_bait_keyword_count",
+  "has_redirect_brand_abuse"
+ ],
+ "trees": [
+  {
+   "feature": [
+    0,
+    -2,
+    14,
+    -2,
+    -2
+   ],
+   "threshold": [
+    68.5,
+    -2,
+    0.5,
+    -2,
+    -2
+   ],
+   "left": [
+    1,
+    -1,
+    3,
+    -1,
+    -1
+   ],
+   "right": [
+    2,
+    -1,
+    4,
+    -1,
+    -1
+   ],
+   "value": [
+    0.48,
+    0.12,
+    0.79,
+    0.91,
+    0.04
+   ]
+  },
+  {
+   "feature": [
+    15,
+    18,
+    -2,
+    -2,
+    -2
+   ],
+   "threshold": [
+    0.5,
+    0.5,
+    -2,
+    -2,
+    -2
+   ],
+   "left": [
+    1,
+    3,
+    -1,
+    -1,
+    -1
+   ],
+   "right": [
+    2,
+    4,
+    -1,
+    -1,
+    -1
+   ],
+   "value": [
+    0.45,
+    0.3,
+    0.95,
+    0.08,
+    0.74
+   ]
+  }
+ ]
+}
