@@ -1,3 +1,4 @@
+import { useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -14,14 +15,79 @@ import { RiskCard } from '../components/RiskCard';
 import { BreakdownItem } from '../components/BreakdownItem';
 import { BrandImpersonationCard } from '../components/BrandImpersonationCard';
 import { PathAnalysisCard } from '../components/PathAnalysisCard';
+import { HybridVerdictCard } from '../components/HybridVerdictCard';
+import { MlPredictionCard, formatFeatureName } from '../components/MlPredictionCard';
+import * as Clipboard from 'expo-clipboard';
+import { extractFeatures } from '../services/featureExtractor';
+import { predictUrlMl, computeHybridVerdict } from '../services/mlEngine';
 
 export default function ResultScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { report: reportStr } = useLocalSearchParams<{ report: string }>();
 
-  if (!reportStr) return null;
-  const report: AnalysisReport = JSON.parse(reportStr);
+  const report = useMemo<AnalysisReport | null>(
+    () => (reportStr ? JSON.parse(reportStr) : null),
+    [reportStr],
+  );
+  const reportUrl = report?.url;
+  const features = useMemo(
+    () => (reportUrl ? extractFeatures(reportUrl) : null),
+    [reportUrl],
+  );
+  const mlResult = useMemo(
+    () => (features ? predictUrlMl(features) : null),
+    [features],
+  );
+  const hybridVerdict = useMemo(
+    () => (report && mlResult ? computeHybridVerdict(report, mlResult) : null),
+    [report, mlResult],
+  );
+
+  const scrollRef = useRef<ScrollView>(null);
+  const heuristicsY = useRef(0);
+  const mlY = useRef(0);
+  const [mlOpen, setMlOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  if (!report || !mlResult || !hybridVerdict) return null;
+
+  const scrollTo = (y: number) =>
+    scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
+
+  const handleMlTile = () => {
+    setMlOpen((o) => !o);
+    scrollTo(mlY.current);
+  };
+
+  const handleCopy = async () => {
+    const signals = [
+      ...report.findings,
+      ...report.impersonation,
+      ...report.pathAnalysis,
+    ].map((r) => `  - ${r.label}`);
+    const lines = [
+      'SALVATORE Dual Report',
+      `URL: ${report.url}`,
+      `Hybrid Verdict: ${hybridVerdict.riskLevel} (${
+        hybridVerdict.source === 'ml_arbitrated' ? 'ML Arbitrated' : 'V1 Authoritative'
+      })`,
+      `V1 Score: ${report.score.totalScore}/100 (${report.score.riskLevel})`,
+      `ML Probability: ${(mlResult.probability * 100).toFixed(1)}% (${mlResult.confidence} confidence)`,
+      'Top 3 ML Features:',
+      ...mlResult.topFeatures.map(
+        (f) =>
+          `  - ${formatFeatureName(f.name)} = ${f.featureValue} (${
+            f.contribution >= 0 ? '+' : '-'
+          }${Math.abs(f.contribution).toFixed(2)})`,
+      ),
+      'Triggered V1 Signals:',
+      ...(signals.length ? signals : ['  (none)']),
+    ];
+    await Clipboard.setStringAsync(lines.join('\n'));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
 
   const totalFindings =
     report.findings.length +
@@ -31,6 +97,7 @@ export default function ResultScreen() {
   return (
     <LinearGradient colors={['#0f172a', '#064e3b']} style={styles.container}>
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={[
           styles.content,
           { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 40 },
@@ -58,6 +125,22 @@ export default function ResultScreen() {
           confidence={report.score.confidence}
         />
 
+        {/* ── V2 Hybrid Verdict + ML Drawer ── */}
+        <HybridVerdictCard
+          report={report}
+          mlResult={mlResult}
+          hybridVerdict={hybridVerdict}
+          onPressV1={() => scrollTo(heuristicsY.current)}
+          onPressMl={handleMlTile}
+        />
+        <View onLayout={(e) => { mlY.current = e.nativeEvent.layout.y; }}>
+          <MlPredictionCard
+            mlResult={mlResult}
+            expanded={mlOpen}
+            onToggle={() => setMlOpen((o) => !o)}
+          />
+        </View>
+
         {/* ── Suppression Context (if applicable) */}
         {report.suppression.explanation && (
           <View style={styles.suppressionBox}>
@@ -79,7 +162,10 @@ export default function ResultScreen() {
         )}
 
         {/* ── Structural & Entropy Findings ──────────── */}
-        <View style={styles.sectionHeader}>
+        <View
+          style={styles.sectionHeader}
+          onLayout={(e) => { heuristicsY.current = e.nativeEvent.layout.y; }}
+        >
           <Text style={styles.sectionTitle}>Structural Heuristics</Text>
           <Text style={styles.sectionCount}>
             {report.findings.length} triggered
@@ -100,6 +186,26 @@ export default function ResultScreen() {
             </Text>
           </View>
         )}
+
+        {/* ── Action Bar ───────────────────── */}
+        <View style={styles.actionBar}>
+          <TouchableOpacity style={styles.actionBtn} onPress={() => router.push('/benchmarks' as never)/* typed routes regenerate on next expo start */}>
+            <Ionicons name="stats-chart" size={18} color="#10b981" />
+            <Text style={styles.actionText}>Model Benchmarks</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.actionBtn} onPress={() => router.push('/threat-info')}>
+            <Ionicons name="book" size={18} color="#10b981" />
+            <Text style={styles.actionText}>Threat Encyclopedia</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.actionBtn} onPress={handleCopy}>
+            <Ionicons
+              name={copied ? 'checkmark-circle' : 'copy'}
+              size={18}
+              color={copied ? '#22c55e' : '#10b981'}
+            />
+            <Text style={styles.actionText}>{copied ? 'Copied' : 'Copy Dual Report'}</Text>
+          </TouchableOpacity>
+        </View>
 
         {/* ── Disclaimer ───────────────────── */}
         <View style={styles.disclaimer}>
@@ -172,6 +278,20 @@ const styles = StyleSheet.create({
     maxWidth: 280,
     lineHeight: 20,
   },
+
+  actionBar: { marginTop: 28, gap: 10 },
+  actionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  actionText: { color: '#e2e8f0', fontSize: 15, fontWeight: '600' },
 
   disclaimer: {
     marginTop: 36,

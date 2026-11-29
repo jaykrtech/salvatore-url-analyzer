@@ -91,8 +91,19 @@ export default function HomeScreen() {
           <View style={styles.infoBox}>
             <Ionicons name="information-circle-outline" size={18} color="#94a3b8" />
             <Text style={styles.infoText}>
-              This system uses a heuristic evaluation layer to calculate weighted probabilistic risk based on suspicious indicators.
+              Uses a deterministic weighted heuristic risk indicator alongside an on-device Random Forest classifier (not a live reputation lookup).
             </Text>
+          </View>
+
+          <View style={styles.navRow}>
+            <TouchableOpacity style={styles.navBtn} onPress={() => router.push('/benchmarks' as never)/* typed routes regenerate on next expo start */}>
+              <Ionicons name="stats-chart" size={16} color="#10b981" />
+              <Text style={styles.navText}>Model Benchmarks</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.navBtn} onPress={() => router.push('/threat-info')}>
+              <Ionicons name="book" size={16} color="#10b981" />
+              <Text style={styles.navText}>Threat Encyclopedia</Text>
+            </TouchableOpacity>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -132,5 +143,19 @@ const styles = StyleSheet.create({
   },
   buttonText: { color: 'white', fontSize: 18, fontWeight: '700' },
   infoBox: { marginTop: 40, flexDirection: 'row', gap: 10, paddingHorizontal: 10 },
+  navRow: { width: '100%', flexDirection: 'row', gap: 10, marginTop: 24 },
+  navBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  navText: { color: '#cbd5e1', fontSize: 13, fontWeight: '600' },
   infoText: { color: '#64748b', fontSize: 13, lineHeight: 18, flex: 1 },
 });
