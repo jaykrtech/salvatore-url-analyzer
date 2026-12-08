@@ -15,10 +15,11 @@ import { RiskCard } from '../components/RiskCard';
 import { BreakdownItem } from '../components/BreakdownItem';
 import { BrandImpersonationCard } from '../components/BrandImpersonationCard';
 import { PathAnalysisCard } from '../components/PathAnalysisCard';
-import { MlPredictionCard, formatFeatureName } from '../components/MlPredictionCard';
+import { ModelAnalysisSection } from '../components/ModelAnalysisSection';
 import * as Clipboard from 'expo-clipboard';
 import { extractFeatures } from '../services/featureExtractor';
 import { predictUrlMl, computeHybridVerdict, computeDisplayRisk } from '../services/mlEngine';
+import { buildModelAnalysis, formatModelAnalysisReport } from '../services/modelAnalysis';
 
 export default function ResultScreen() {
   const router = useRouter();
@@ -46,12 +47,12 @@ export default function ResultScreen() {
     [report, mlResult],
   );
 
-  const [mlOpen, setMlOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
   if (!report || !mlResult || !risk) return null;
 
   const raisedNote = 'Raised to High by the on-device model.';
+  const analysis = buildModelAnalysis(mlResult, risk.raisedByModel);
 
   const handleCopy = async () => {
     const signals = [
@@ -67,13 +68,7 @@ export default function ResultScreen() {
       ...(risk.raisedByModel ? [raisedNote] : []),
       'Detected Signals:',
       ...(signals.length ? signals : ['  (none)']),
-      'Model Factors (experimental):',
-      ...mlResult.topFeatures.map(
-        (f) =>
-          `  - ${formatFeatureName(f.name)} = ${f.featureValue} (${
-            f.contribution >= 0 ? 'raises risk' : 'lowers risk'
-          })`,
-      ),
+      ...formatModelAnalysisReport(analysis),
     ];
     await Clipboard.setStringAsync(lines.join('\n'));
     setCopied(true);
@@ -159,14 +154,8 @@ export default function ResultScreen() {
           </View>
         )}
 
-        {/* ── Model Details (collapsed) ────── */}
-        <View style={styles.modelDetails}>
-          <MlPredictionCard
-            mlResult={mlResult}
-            expanded={mlOpen}
-            onToggle={() => setMlOpen((o) => !o)}
-          />
-        </View>
+        {/* ── Model Analysis ───────────────── */}
+        <ModelAnalysisSection analysis={analysis} />
 
         {/* ── Action Bar ───────────────────── */}
         <View style={styles.actionBar}>
@@ -261,8 +250,6 @@ const styles = StyleSheet.create({
     maxWidth: 280,
     lineHeight: 20,
   },
-
-  modelDetails: { marginTop: 28 },
 
   actionBar: { marginTop: 18, gap: 10 },
   actionBtn: {
