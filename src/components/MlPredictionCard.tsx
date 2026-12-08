@@ -59,11 +59,7 @@ export const MlPredictionCard = ({
     <View style={styles.card}>
       <TouchableOpacity style={styles.header} onPress={onToggle} activeOpacity={0.7}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>ML Classifier Breakdown</Text>
-          <Text style={styles.meta}>
-            Phishing probability {(mlResult.probability * 100).toFixed(1)}% ·{' '}
-            {mlResult.latencyMs.toFixed(2)} ms
-          </Text>
+          <Text style={styles.title}>Model details (experimental)</Text>
         </View>
         <Animated.View style={chevronStyle}>
           <Ionicons name="chevron-down" size={20} color="#94a3b8" />
@@ -76,7 +72,7 @@ export const MlPredictionCard = ({
           style={styles.body}
           onLayout={(e) => setBodyHeight(e.nativeEvent.layout.height)}
         >
-          <Text style={styles.sectionLabel}>Top contributing features</Text>
+          <Text style={styles.sectionLabel}>Top factors</Text>
           {mlResult.topFeatures.map((f) => {
             const positive = f.contribution >= 0;
             const color = positive ? '#ef4444' : '#22c55e';
@@ -90,10 +86,6 @@ export const MlPredictionCard = ({
                       Value: {formatValue(f.featureValue)}
                     </Text>
                   </View>
-                  <Text style={[styles.delta, { color }]}>
-                    {positive ? '+' : '-'}
-                    {Math.abs(f.contribution).toFixed(2)}
-                  </Text>
                 </View>
                 <View style={styles.barTrack}>
                   <View
@@ -107,7 +99,7 @@ export const MlPredictionCard = ({
             );
           })}
           <Text style={styles.footnote}>
-            Red pushes toward phishing, green toward legitimate (mean Saabas contribution).
+            Red factors raise the model's estimate of risk, green factors lower it.
           </Text>
         </View>
       </Animated.View>
@@ -127,7 +119,6 @@ const styles = StyleSheet.create({
   },
   header: { flexDirection: 'row', alignItems: 'center', padding: 14, gap: 10 },
   title: { color: '#f1f5f9', fontSize: 15, fontWeight: '700' },
-  meta: { color: '#94a3b8', fontSize: 12, marginTop: 3 },
   body: { position: 'absolute', left: 0, right: 0, top: 0, paddingHorizontal: 14, paddingBottom: 14 },
   sectionLabel: {
     color: '#64748b',
@@ -140,7 +131,6 @@ const styles = StyleSheet.create({
   featureTop: { flexDirection: 'row', alignItems: 'center' },
   featureName: { color: '#e2e8f0', fontSize: 14, fontWeight: '600' },
   featureValue: { color: '#64748b', fontSize: 12, marginTop: 2 },
-  delta: { fontSize: 16, fontWeight: '800' },
   barTrack: {
     height: 5,
     borderRadius: 3,
