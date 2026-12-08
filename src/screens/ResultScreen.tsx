@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -15,11 +15,10 @@ import { RiskCard } from '../components/RiskCard';
 import { BreakdownItem } from '../components/BreakdownItem';
 import { BrandImpersonationCard } from '../components/BrandImpersonationCard';
 import { PathAnalysisCard } from '../components/PathAnalysisCard';
-import { HybridVerdictCard } from '../components/HybridVerdictCard';
 import { MlPredictionCard, formatFeatureName } from '../components/MlPredictionCard';
 import * as Clipboard from 'expo-clipboard';
 import { extractFeatures } from '../services/featureExtractor';
-import { predictUrlMl, computeHybridVerdict } from '../services/mlEngine';
+import { predictUrlMl, computeHybridVerdict, computeDisplayRisk } from '../services/mlEngine';
 
 export default function ResultScreen() {
   const router = useRouter();
@@ -39,26 +38,20 @@ export default function ResultScreen() {
     () => (features ? predictUrlMl(features) : null),
     [features],
   );
-  const hybridVerdict = useMemo(
-    () => (report && mlResult ? computeHybridVerdict(report, mlResult) : null),
+  const risk = useMemo(
+    () =>
+      report && mlResult
+        ? computeDisplayRisk(report, computeHybridVerdict(report, mlResult))
+        : null,
     [report, mlResult],
   );
 
-  const scrollRef = useRef<ScrollView>(null);
-  const heuristicsY = useRef(0);
-  const mlY = useRef(0);
   const [mlOpen, setMlOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  if (!report || !mlResult || !hybridVerdict) return null;
+  if (!report || !mlResult || !risk) return null;
 
-  const scrollTo = (y: number) =>
-    scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
-
-  const handleMlTile = () => {
-    setMlOpen((o) => !o);
-    scrollTo(mlY.current);
-  };
+  const raisedNote = 'Raised to High by the on-device model.';
 
   const handleCopy = async () => {
     const signals = [
@@ -67,22 +60,20 @@ export default function ResultScreen() {
       ...report.pathAnalysis,
     ].map((r) => `  - ${r.label}`);
     const lines = [
-      'SALVATORE Dual Report',
+      'SALVATORE Report',
       `URL: ${report.url}`,
-      `Hybrid Verdict: ${hybridVerdict.riskLevel} (${
-        hybridVerdict.source === 'ml_arbitrated' ? 'ML Arbitrated' : 'V1 Authoritative'
-      })`,
-      `V1 Score: ${report.score.totalScore}/100 (${report.score.riskLevel})`,
-      `ML Probability: ${(mlResult.probability * 100).toFixed(1)}% (${mlResult.confidence} confidence)`,
-      'Top 3 ML Features:',
+      `Risk Level: ${risk.level}`,
+      `Risk Score: ${risk.score}/100`,
+      ...(risk.raisedByModel ? [raisedNote] : []),
+      'Detected Signals:',
+      ...(signals.length ? signals : ['  (none)']),
+      'Model Factors (experimental):',
       ...mlResult.topFeatures.map(
         (f) =>
           `  - ${formatFeatureName(f.name)} = ${f.featureValue} (${
-            f.contribution >= 0 ? '+' : '-'
-          }${Math.abs(f.contribution).toFixed(2)})`,
+            f.contribution >= 0 ? 'raises risk' : 'lowers risk'
+          })`,
       ),
-      'Triggered V1 Signals:',
-      ...(signals.length ? signals : ['  (none)']),
     ];
     await Clipboard.setStringAsync(lines.join('\n'));
     setCopied(true);
@@ -97,7 +88,6 @@ export default function ResultScreen() {
   return (
     <LinearGradient colors={['#0f172a', '#064e3b']} style={styles.container}>
       <ScrollView
-        ref={scrollRef}
         contentContainerStyle={[
           styles.content,
           { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 40 },
@@ -119,27 +109,12 @@ export default function ResultScreen() {
 
         {/* ── Risk Summary Card ────────────── */}
         <RiskCard
-          level={report.score.riskLevel}
-          score={report.score.totalScore}
-          color={report.score.color}
+          level={risk.level}
+          score={risk.score}
+          color={risk.color}
           confidence={report.score.confidence}
         />
-
-        {/* ── V2 Hybrid Verdict + ML Drawer ── */}
-        <HybridVerdictCard
-          report={report}
-          mlResult={mlResult}
-          hybridVerdict={hybridVerdict}
-          onPressV1={() => scrollTo(heuristicsY.current)}
-          onPressMl={handleMlTile}
-        />
-        <View onLayout={(e) => { mlY.current = e.nativeEvent.layout.y; }}>
-          <MlPredictionCard
-            mlResult={mlResult}
-            expanded={mlOpen}
-            onToggle={() => setMlOpen((o) => !o)}
-          />
-        </View>
+        {risk.raisedByModel && <Text style={styles.raisedNote}>{raisedNote}</Text>}
 
         {/* ── Suppression Context (if applicable) */}
         {report.suppression.explanation && (
@@ -162,10 +137,7 @@ export default function ResultScreen() {
         )}
 
         {/* ── Structural & Entropy Findings ──────────── */}
-        <View
-          style={styles.sectionHeader}
-          onLayout={(e) => { heuristicsY.current = e.nativeEvent.layout.y; }}
-        >
+        <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Structural Heuristics</Text>
           <Text style={styles.sectionCount}>
             {report.findings.length} triggered
@@ -187,6 +159,15 @@ export default function ResultScreen() {
           </View>
         )}
 
+        {/* ── Model Details (collapsed) ────── */}
+        <View style={styles.modelDetails}>
+          <MlPredictionCard
+            mlResult={mlResult}
+            expanded={mlOpen}
+            onToggle={() => setMlOpen((o) => !o)}
+          />
+        </View>
+
         {/* ── Action Bar ───────────────────── */}
         <View style={styles.actionBar}>
           <TouchableOpacity style={styles.actionBtn} onPress={() => router.push('/benchmarks' as never)/* typed routes regenerate on next expo start */}>
@@ -203,7 +184,7 @@ export default function ResultScreen() {
               size={18}
               color={copied ? '#22c55e' : '#10b981'}
             />
-            <Text style={styles.actionText}>{copied ? 'Copied' : 'Copy Dual Report'}</Text>
+            <Text style={styles.actionText}>{copied ? 'Copied' : 'Copy Report'}</Text>
           </TouchableOpacity>
         </View>
 
@@ -236,6 +217,8 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   urlValue: { color: '#cbd5e1', fontSize: 15, fontWeight: '500', lineHeight: 22 },
+
+  raisedNote: { color: '#f97316', fontSize: 13, textAlign: 'center', marginTop: 2 },
 
   suppressionBox: {
     flexDirection: 'row',
@@ -279,7 +262,9 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
 
-  actionBar: { marginTop: 28, gap: 10 },
+  modelDetails: { marginTop: 28 },
+
+  actionBar: { marginTop: 18, gap: 10 },
   actionBtn: {
     flexDirection: 'row',
     alignItems: 'center',

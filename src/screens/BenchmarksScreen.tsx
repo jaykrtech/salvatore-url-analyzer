@@ -20,7 +20,8 @@ interface EngineMetrics {
 
 interface RobustnessFamily {
   family: string;
-  original_detection_rate: number;
+  v1_original_detection_rate: number;
+  rf_original_detection_rate: number;
   v1_mutated_rate: number;
   v1_degradation_pp: number;
   rf_mutated_rate: number;
@@ -112,11 +113,16 @@ const ConfusionGrid = ({ title, cm }: { title: string; cm: EngineMetrics['confus
   );
 };
 
-const Delta = ({ pp }: { pp: number }) => (
-  <Text style={[styles.delta, { color: pp >= 8 ? '#ef4444' : pp >= 5 ? '#f97316' : '#eab308' }]}>
-    −{pp} pp
-  </Text>
-);
+// `pp` is the drop from the original rate, so a negative value is a gain.
+const Delta = ({ pp }: { pp: number }) => {
+  const rounded = Math.round(pp * 10) / 10;
+  const sign = rounded > 0 ? '−' : rounded < 0 ? '+' : '';
+  return (
+    <Text style={[styles.delta, { color: pp >= 8 ? '#ef4444' : pp >= 5 ? '#f97316' : '#eab308' }]}>
+      {sign}{Math.abs(rounded).toFixed(1)} pp
+    </Text>
+  );
+};
 
 // ── Screen ─────────────────────────────────────────────────────────────────
 export default function BenchmarksScreen() {
@@ -220,28 +226,28 @@ export default function BenchmarksScreen() {
         <View style={styles.card}>
           <View style={[styles.robRow, styles.tableHead]}>
             <Text style={[styles.robName, styles.cellHead]}>Family</Text>
-            <Text style={[styles.robCell, styles.cellHead]}>Orig</Text>
             <Text style={[styles.robCellWide, styles.cellHead]}>V1 mut.</Text>
             <Text style={[styles.robCellWide, styles.cellHead]}>RF mut.</Text>
           </View>
           {families.map((f, i) => (
             <View key={f.family} style={[styles.robRow, i > 0 && styles.robDivider]}>
               <Text style={styles.robName}>{f.family}</Text>
-              <Text style={styles.robCell}>{pct(f.original_detection_rate)}</Text>
               <View style={styles.robCellWide}>
                 <Text style={styles.robVal}>{pct(f.v1_mutated_rate)}</Text>
                 <Delta pp={f.v1_degradation_pp} />
+                <Text style={styles.robOrig}>orig {pct(f.v1_original_detection_rate)}</Text>
               </View>
               <View style={styles.robCellWide}>
                 <Text style={styles.robVal}>{pct(f.rf_mutated_rate)}</Text>
                 <Delta pp={f.rf_degradation_pp} />
+                <Text style={styles.robOrig}>orig {pct(f.rf_original_detection_rate)}</Text>
               </View>
             </View>
           ))}
         </View>
 
         <Text style={styles.footer}>
-          Detection rates are measured on mutated phishing URLs; Δ is percentage-point drop versus the original.
+          Detection rates are measured on mutated phishing URLs. Each engine is compared with its own original rate, in percentage points: − means fewer detected, + means more.
         </Text>
       </ScrollView>
     </LinearGradient>
@@ -371,8 +377,8 @@ const styles = StyleSheet.create({
   robRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12 },
   robDivider: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.05)' },
   robName: { flex: 1, color: '#e2e8f0', fontSize: 12, fontWeight: '600', paddingRight: 6 },
-  robCell: { width: 46, textAlign: 'right', color: '#94a3b8', fontSize: 12, fontVariant: ['tabular-nums'] },
-  robCellWide: { width: 60, alignItems: 'flex-end' },
+  robCellWide: { width: 72, alignItems: 'flex-end' },
+  robOrig: { color: '#64748b', fontSize: 10, fontVariant: ['tabular-nums'], textAlign: 'right' },
   robVal: { color: '#cbd5e1', fontSize: 12, fontVariant: ['tabular-nums'], textAlign: 'right' },
   delta: { fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'], textAlign: 'right' },
 

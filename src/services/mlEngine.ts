@@ -110,10 +110,32 @@ export function computeHybridVerdict(
     v1Score: v1Report.score.totalScore,
     mlProbability: mlResult.probability,
   };
-  if (v1RiskLevel !== 'Moderate' || !enableArbitration) {
-    return { ...base, riskLevel: v1RiskLevel, source: 'v1_authoritative', arbitrationApplied: false };
+  // Mirrors hybrid_validation in ml/evaluate.py: ML may only upgrade a Moderate result.
+  if (enableArbitration && v1RiskLevel === 'Moderate' && mlResult.probability >= 0.7) {
+    return { ...base, riskLevel: 'High', source: 'ml_arbitrated', arbitrationApplied: true };
   }
-  const p = mlResult.probability;
-  const riskLevel: RiskLevel = p >= 0.7 ? 'High' : p <= 0.25 ? 'Low' : 'Moderate';
-  return { ...base, riskLevel, source: 'ml_arbitrated', arbitrationApplied: true };
+  return { ...base, riskLevel: v1RiskLevel, source: 'v1_authoritative', arbitrationApplied: false };
+}
+
+export interface DisplayRisk {
+  level: RiskLevel;
+  score: number; // 0-100 risk score, not a probability
+  color: string;
+  raisedByModel: boolean;
+}
+
+// Lower bound and color of the High band in scoringEngine.ts.
+const HIGH_MIN_SCORE = 51;
+const HIGH_COLOR = '#f97316';
+
+/** The single level, score and color shown to the user. */
+export function computeDisplayRisk(v1Report: AnalysisReport, verdict: HybridVerdict): DisplayRisk {
+  const raisedByModel = verdict.arbitrationApplied;
+  const { totalScore, color } = v1Report.score;
+  return {
+    level: verdict.riskLevel,
+    score: raisedByModel ? Math.max(totalScore, HIGH_MIN_SCORE) : totalScore,
+    color: raisedByModel ? HIGH_COLOR : color,
+    raisedByModel,
+  };
 }

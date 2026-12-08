@@ -1,0 +1,177 @@
+{
+  "source": "https://github.com/shreyagopal/Phishing-Website-Detection-by-Machine-Learning-Techniques/tree/3cf68511e4a85988180be1d41687c7980181221c/DataFiles",
+  "raw_sha256": {
+    "1.Benign_list_big_final.csv": "07cd35b469ad2c1cbe8c4a56c59e76560b6253978e8e625e90286ff0f6bc18b2",
+    "2.online-valid.csv": "6a9cb453f9ff880c1e070ec0cbed68ca34541641de74c491100e7df830214fc9"
+  },
+  "threshold": 0.5,
+  "external_split_rows": {
+    "train": 11642,
+    "val": 844,
+    "test": 902
+  },
+  "previous_sha256": "6b8b97b39f07cfdae21718153c3d95f74e475fb1986a950320038363e2cd98f0",
+  "current_sha256": "7124cb3fecda81d7cb8d590c53008fac976873b389f979efe9510252ec5cce24",
+  "checks": {
+    "external_test": {
+      "previous": {
+        "accuracy": 0.844789356984479,
+        "precision": 0.9697885196374623,
+        "recall": 0.7117516629711752,
+        "f1": 0.8209718670076727,
+        "fpr": 0.022172949002217297,
+        "fnr": 0.28824833702882485,
+        "roc_auc": 0.9532893151951072,
+        "pr_auc": 0.9601832882853901,
+        "confusion_matrix": {
+          "tn": 441,
+          "fp": 10,
+          "fn": 130,
+          "tp": 321
+        }
+      },
+      "current": {
+        "accuracy": 0.8048780487804879,
+        "precision": 0.8895184135977338,
+        "recall": 0.6962305986696231,
+        "f1": 0.7810945273631841,
+        "fpr": 0.08647450110864745,
+        "fnr": 0.30376940133037694,
+        "roc_auc": 0.8629898574736605,
+        "pr_auc": 0.8894283734328998,
+        "confusion_matrix": {
+          "tn": 412,
+          "fp": 39,
+          "fn": 137,
+          "tp": 314
+        }
+      }
+    },
+    "original_train": {
+      "previous": {
+        "accuracy": 0.9166192717724077,
+        "precision": 0.9416612448492735,
+        "recall": 0.8585511913337005,
+        "f1": 0.8981877553432774,
+        "fpr": 0.039862397459645406,
+        "fnr": 0.14144880866629944,
+        "roc_auc": 0.9790484250160549,
+        "pr_auc": 0.9766507913214462,
+        "confusion_matrix": {
+          "tn": 90709,
+          "fp": 3766,
+          "fn": 10015,
+          "tp": 60788
+        }
+      },
+      "current": {
+        "accuracy": 0.9069265116954465,
+        "precision": 0.9151559644023612,
+        "recall": 0.8627176814541757,
+        "f1": 0.8881634908287228,
+        "fpr": 0.059941783540619215,
+        "fnr": 0.13728231854582432,
+        "roc_auc": 0.9637372209008399,
+        "pr_auc": 0.9576161947121535,
+        "confusion_matrix": {
+          "tn": 88812,
+          "fp": 5663,
+          "fn": 9720,
+          "tp": 61083
+        }
+      }
+    },
+    "original_val": {
+      "previous": {
+        "accuracy": 0.918554383537956,
+        "precision": 0.9407563341102173,
+        "recall": 0.8599408975328157,
+        "f1": 0.8985351141749246,
+        "fpr": 0.039112522956271406,
+        "fnr": 0.1400591024671844,
+        "roc_auc": 0.9752008259190491,
+        "pr_auc": 0.9732155526051993,
+        "confusion_matrix": {
+          "tn": 19359,
+          "fp": 788,
+          "fn": 2038,
+          "tp": 12513
+        }
+      },
+      "current": {
+        "accuracy": 0.9080062251426595,
+        "precision": 0.9127243659617761,
+        "recall": 0.8631709160882414,
+        "f1": 0.8872562870867476,
+        "fpr": 0.05961185288132228,
+        "fnr": 0.13682908391175863,
+        "roc_auc": 0.9602703272995574,
+        "pr_auc": 0.9540775702182098,
+        "confusion_matrix": {
+          "tn": 18946,
+          "fp": 1201,
+          "fn": 1991,
+          "tp": 12560
+        }
+      }
+    },
+    "original_test": {
+      "previous": {
+        "accuracy": 0.8784753616636528,
+        "precision": 0.9401183048375334,
+        "recall": 0.7651015563175944,
+        "f1": 0.8436284311943283,
+        "fpr": 0.03653351789598576,
+        "fnr": 0.2348984436824057,
+        "roc_auc": 0.96802564422925,
+        "pr_auc": 0.963072014693016,
+        "confusion_matrix": {
+          "tn": 19489,
+          "fp": 739,
+          "fn": 3562,
+          "tp": 11602
+        }
+      },
+      "current": {
+        "accuracy": 0.8683883363471971,
+        "precision": 0.9062016702752861,
+        "recall": 0.7728171986283302,
+        "f1": 0.8342112756264237,
+        "fpr": 0.059966383231164724,
+        "fnr": 0.22718280137166974,
+        "roc_auc": 0.9464623325088453,
+        "pr_auc": 0.9370916650477915,
+        "confusion_matrix": {
+          "tn": 19015,
+          "fp": 1213,
+          "fn": 3445,
+          "tp": 11719
+        }
+      }
+    }
+  },
+  "external_test_domains": 414,
+  "external_test_python_ts_max_diff": 5.1236792586450974e-14,
+  "external_test_scheme_slices": {
+    "http_label_0": {
+      "n": 372,
+      "positive_rate": 0.06182795698924731
+    },
+    "http_label_1": {
+      "n": 259,
+      "positive_rate": 0.918918918918919
+    },
+    "https_label_0": {
+      "n": 79,
+      "positive_rate": 0.20253164556962025
+    },
+    "https_label_1": {
+      "n": 192,
+      "positive_rate": 0.3958333333333333
+    }
+  },
+  "external_accuracy_gain_domain_bootstrap_95pct": [
+    -0.0799658373548869,
+    -0.0064034151547491995
+  ]
+}

@@ -1,44 +1,470 @@
 {
+  "version": 1,
+  "model": "rf_model.json",
   "families": [
     {
       "family": "Homoglyph Substitution",
-      "original_detection_rate": 0.93,
-      "v1_mutated_rate": 0.88,
-      "v1_degradation_pp": 5,
-      "rf_mutated_rate": 0.84,
-      "rf_degradation_pp": 9
+      "original_detection_rate": 0.016,
+      "v1_original_detection_rate": 0.016,
+      "rf_original_detection_rate": 0.852,
+      "v1_mutated_rate": 0.034,
+      "rf_mutated_rate": 0.952,
+      "v1_degradation_pp": -1.8000000000000003,
+      "rf_degradation_pp": -9.999999999999998
     },
     {
       "family": "Hyphen Insertion",
-      "original_detection_rate": 0.93,
-      "v1_mutated_rate": 0.9,
-      "v1_degradation_pp": 3,
-      "rf_mutated_rate": 0.87,
-      "rf_degradation_pp": 6
+      "original_detection_rate": 0.032,
+      "v1_original_detection_rate": 0.032,
+      "rf_original_detection_rate": 0.774,
+      "v1_mutated_rate": 0.072,
+      "rf_mutated_rate": 0.924,
+      "v1_degradation_pp": -3.9999999999999996,
+      "rf_degradation_pp": -15.000000000000002
     },
     {
       "family": "Subdomain Brand Prepend",
-      "original_detection_rate": 0.93,
-      "v1_mutated_rate": 0.91,
-      "v1_degradation_pp": 2,
-      "rf_mutated_rate": 0.89,
-      "rf_degradation_pp": 4
+      "original_detection_rate": 0.032,
+      "v1_original_detection_rate": 0.032,
+      "rf_original_detection_rate": 0.774,
+      "v1_mutated_rate": 0.96,
+      "rf_mutated_rate": 0.76,
+      "v1_degradation_pp": -92.8,
+      "rf_degradation_pp": 1.4000000000000012
     },
     {
       "family": "Path Auth Expansion",
-      "original_detection_rate": 0.93,
-      "v1_mutated_rate": 0.85,
-      "v1_degradation_pp": 8,
-      "rf_mutated_rate": 0.9,
-      "rf_degradation_pp": 3
+      "original_detection_rate": 0.04,
+      "v1_original_detection_rate": 0.04,
+      "rf_original_detection_rate": 0.778,
+      "v1_mutated_rate": 0.04,
+      "rf_mutated_rate": 0.762,
+      "v1_degradation_pp": 0.0,
+      "rf_degradation_pp": 1.6000000000000014
     },
     {
       "family": "Percent-Encoding Obfuscation",
-      "original_detection_rate": 0.93,
-      "v1_mutated_rate": 0.82,
-      "v1_degradation_pp": 11,
-      "rf_mutated_rate": 0.86,
-      "rf_degradation_pp": 7
+      "original_detection_rate": 0.074,
+      "v1_original_detection_rate": 0.074,
+      "rf_original_detection_rate": 0.436,
+      "v1_mutated_rate": 0.074,
+      "rf_mutated_rate": 0.41,
+      "v1_degradation_pp": 0.0,
+      "rf_degradation_pp": 2.6000000000000023
     }
-  ]
+  ],
+  "scenarios": {
+    "Homoglyph Substitution": {
+      "description": "Fixed offline transformation, labels inherited from source URLs",
+      "n_samples": 1000,
+      "n_phishing": 500,
+      "accuracy": 0.51,
+      "recall": 0.952,
+      "false_positive_rate": 0.932,
+      "v1": {
+        "accuracy": 0.517,
+        "precision": 1.0,
+        "recall": 0.034,
+        "f1": 0.06576402321083172,
+        "fpr": 0.0,
+        "fnr": 0.966,
+        "roc_auc": 0.80354,
+        "pr_auc": 0.8016056342251285,
+        "confusion_matrix": {
+          "tn": 500,
+          "fp": 0,
+          "fn": 483,
+          "tp": 17
+        },
+        "median_latency_ms": 0.0067500000000038085
+      },
+      "rf": {
+        "accuracy": 0.51,
+        "precision": 0.505307855626327,
+        "recall": 0.952,
+        "f1": 0.6601941747572816,
+        "fpr": 0.932,
+        "fnr": 0.048,
+        "roc_auc": 0.726844,
+        "pr_auc": 0.7742366063305779,
+        "confusion_matrix": {
+          "tn": 34,
+          "fp": 466,
+          "fn": 24,
+          "tp": 476
+        },
+        "median_latency_ms": 0.03127050000000153
+      }
+    },
+    "Hyphen Insertion": {
+      "description": "Fixed offline transformation, labels inherited from source URLs",
+      "n_samples": 1000,
+      "n_phishing": 500,
+      "accuracy": 0.782,
+      "recall": 0.924,
+      "false_positive_rate": 0.36,
+      "v1": {
+        "accuracy": 0.536,
+        "precision": 1.0,
+        "recall": 0.072,
+        "f1": 0.13432835820895522,
+        "fpr": 0.0,
+        "fnr": 0.928,
+        "roc_auc": 0.773074,
+        "pr_auc": 0.7838692429243683,
+        "confusion_matrix": {
+          "tn": 500,
+          "fp": 0,
+          "fn": 464,
+          "tp": 36
+        },
+        "median_latency_ms": 0.006999999999997897
+      },
+      "rf": {
+        "accuracy": 0.782,
+        "precision": 0.719626168224299,
+        "recall": 0.924,
+        "f1": 0.809106830122592,
+        "fpr": 0.36,
+        "fnr": 0.076,
+        "roc_auc": 0.904502,
+        "pr_auc": 0.9092281433227623,
+        "confusion_matrix": {
+          "tn": 320,
+          "fp": 180,
+          "fn": 38,
+          "tp": 462
+        },
+        "median_latency_ms": 0.038750000000000284
+      }
+    },
+    "Subdomain Brand Prepend": {
+      "description": "Fixed offline transformation, labels inherited from source URLs",
+      "n_samples": 1000,
+      "n_phishing": 500,
+      "accuracy": 0.831,
+      "recall": 0.76,
+      "false_positive_rate": 0.098,
+      "v1": {
+        "accuracy": 0.48,
+        "precision": 0.4897959183673469,
+        "recall": 0.96,
+        "f1": 0.6486486486486487,
+        "fpr": 1.0,
+        "fnr": 0.04,
+        "roc_auc": 0.537488,
+        "pr_auc": 0.5502932524409434,
+        "confusion_matrix": {
+          "tn": 0,
+          "fp": 500,
+          "fn": 20,
+          "tp": 480
+        },
+        "median_latency_ms": 0.004791000000000878
+      },
+      "rf": {
+        "accuracy": 0.831,
+        "precision": 0.8857808857808858,
+        "recall": 0.76,
+        "f1": 0.8180839612486545,
+        "fpr": 0.098,
+        "fnr": 0.24,
+        "roc_auc": 0.88147,
+        "pr_auc": 0.909495140050709,
+        "confusion_matrix": {
+          "tn": 451,
+          "fp": 49,
+          "fn": 120,
+          "tp": 380
+        },
+        "median_latency_ms": 0.05020850000000365
+      }
+    },
+    "Path Auth Expansion": {
+      "description": "Fixed offline transformation, labels inherited from source URLs",
+      "n_samples": 1000,
+      "n_phishing": 500,
+      "accuracy": 0.856,
+      "recall": 0.762,
+      "false_positive_rate": 0.05,
+      "v1": {
+        "accuracy": 0.52,
+        "precision": 1.0,
+        "recall": 0.04,
+        "f1": 0.07692307692307693,
+        "fpr": 0.0,
+        "fnr": 0.96,
+        "roc_auc": 0.742876,
+        "pr_auc": 0.768102791414633,
+        "confusion_matrix": {
+          "tn": 500,
+          "fp": 0,
+          "fn": 480,
+          "tp": 20
+        },
+        "median_latency_ms": 0.007708000000000936
+      },
+      "rf": {
+        "accuracy": 0.856,
+        "precision": 0.9384236453201971,
+        "recall": 0.762,
+        "f1": 0.8410596026490066,
+        "fpr": 0.05,
+        "fnr": 0.238,
+        "roc_auc": 0.951244,
+        "pr_auc": 0.9566333055020367,
+        "confusion_matrix": {
+          "tn": 475,
+          "fp": 25,
+          "fn": 119,
+          "tp": 381
+        },
+        "median_latency_ms": 0.051833000000002016
+      }
+    },
+    "Percent-Encoding Obfuscation": {
+      "description": "Fixed offline transformation, labels inherited from source URLs",
+      "n_samples": 500,
+      "n_phishing": 500,
+      "accuracy": 0.41,
+      "recall": 0.41,
+      "false_positive_rate": null,
+      "v1": {
+        "accuracy": 0.074,
+        "precision": 1.0,
+        "recall": 0.074,
+        "f1": 0.1378026070763501,
+        "fpr": null,
+        "fnr": 0.926,
+        "roc_auc": null,
+        "pr_auc": 1.0,
+        "confusion_matrix": {
+          "tn": 0,
+          "fp": 0,
+          "fn": 463,
+          "tp": 37
+        },
+        "median_latency_ms": 0.009770999999998864
+      },
+      "rf": {
+        "accuracy": 0.41,
+        "precision": 1.0,
+        "recall": 0.41,
+        "f1": 0.5815602836879432,
+        "fpr": null,
+        "fnr": 0.59,
+        "roc_auc": null,
+        "pr_auc": 1.0,
+        "confusion_matrix": {
+          "tn": 0,
+          "fp": 0,
+          "fn": 295,
+          "tp": 205
+        },
+        "median_latency_ms": 0.05527049999999889
+      }
+    },
+    "package_funding_links": {
+      "description": "Unique GitHub Sponsors and Open Collective funding links in package-lock.json, assumed benign",
+      "n_samples": 26,
+      "false_positives": 19,
+      "accuracy": 0.2692307692307693,
+      "recall": null,
+      "false_positive_rate": 0.7307692307692307
+    },
+    "at_trap": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 2,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.71329006004202,
+      "max_probability": 0.7533771012811937
+    },
+    "auth_bait": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 2,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.3316233981271319,
+      "max_probability": 0.34882311629913865
+    },
+    "benign_root": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 1,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.29321308520065875,
+      "max_probability": 0.29321308520065875
+    },
+    "char_substitution": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 2,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.5719888248095137,
+      "max_probability": 0.5931815859087548
+    },
+    "ipv4": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 2,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.6497784153114844,
+      "max_probability": 0.8405163275168932
+    },
+    "ipv6": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 2,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.600813187483633,
+      "max_probability": 0.7036611802715232
+    },
+    "levenshtein_1": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 1,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.6899553934105458,
+      "max_probability": 0.6899553934105458
+    },
+    "levenshtein_2": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 1,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.57233508227943,
+      "max_probability": 0.57233508227943
+    },
+    "levenshtein_3": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 1,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.5165633000252228,
+      "max_probability": 0.5165633000252228
+    },
+    "long_url": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 2,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.2766171753651088,
+      "max_probability": 0.4400227138205893
+    },
+    "malformed": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 4,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.5200824492714806,
+      "max_probability": 0.7249813467683918
+    },
+    "missing_scheme": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 2,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.26266968382384465,
+      "max_probability": 0.6188007907299411
+    },
+    "multipart_tld": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 3,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.2796015476003155,
+      "max_probability": 0.35715419468533505
+    },
+    "normalization": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 2,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.2975783014228875,
+      "max_probability": 0.696193735538606
+    },
+    "percent_encoding": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 2,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.2094135284785458,
+      "max_probability": 0.3004404066619279
+    },
+    "punycode": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 1,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.7403312019562537,
+      "max_probability": 0.7403312019562537
+    },
+    "redirect_abuse": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 2,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.3887615087048936,
+      "max_probability": 0.4125614411624856
+    },
+    "shortener": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 2,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.5286541666519329,
+      "max_probability": 0.6069515080949153
+    },
+    "subdomain_confusion": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 2,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.4324170500490934,
+      "max_probability": 0.4781659350675573
+    },
+    "suspicious_tld": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 3,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.6867576502182391,
+      "max_probability": 0.7697202996299053
+    },
+    "trusted": {
+      "description": "Unlabeled parser fixture",
+      "n_samples": 2,
+      "accuracy": null,
+      "recall": null,
+      "false_positive_rate": null,
+      "min_probability": 0.4288918878696834,
+      "max_probability": 0.6228542030557717
+    }
+  },
+  "invariants": {
+    "no_nan_or_infinity": true,
+    "max_input_length_tested": 2219
+  },
+  "model_sha256": "7124cb3fecda81d7cb8d590c53008fac976873b389f979efe9510252ec5cce24"
 }

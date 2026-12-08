@@ -1,7 +1,7 @@
 # SALVATORE
-### Dual-Engine Offline URL Threat Analyzer (Deterministic Heuristics + On-Device Random Forest)
+### Dual-Engine Offline URL Threat Analyzer (Deterministic Heuristics + Experimental On-Device Random Forest)
 
-> A fully offline, privacy-first mobile application that assesses URL-based threats (phishing, typosquatting, redirect abuse, brand impersonation) using two parallel analysis tracks: a deterministic heuristic engine and a static, on-device Random Forest classifier. No network calls are made at runtime.
+> A fully offline, privacy-first mobile application that assesses URL-based threats (phishing, typosquatting, redirect abuse, brand impersonation) using two parallel analysis tracks: a deterministic heuristic engine and a static, on-device Random Forest classifier that serves as an experimental second opinion. No network calls are made at runtime.
 
 ---
 
@@ -13,34 +13,46 @@
 4. [Analysis Pipeline](#analysis-pipeline)
 5. [Backend: V1 Deterministic Engines](#backend-v1-deterministic-engines)
 6. [Backend: V2 On-Device ML Track](#backend-v2-on-device-ml-track)
-7. [Frontend: Screens & Components](#frontend-screens--components)
-8. [Developer Commands & CLI Scripts](#developer-commands--cli-scripts)
-9. [Constants & Configuration](#constants--configuration)
-10. [Types & Utilities](#types--utilities)
-11. [Scoring System](#scoring-system)
-12. [Threat Encyclopedia](#threat-encyclopedia)
-13. [Running the App](#running-the-app)
-14. [Test Cases](#test-cases)
-15. [Architecture Decision Records](#architecture-decision-records)
+7. [Model Evaluation](#model-evaluation)
+8. [Known Limitations](#known-limitations)
+9. [Frontend: Screens & Components](#frontend-screens--components)
+10. [Developer Commands & CLI Scripts](#developer-commands--cli-scripts)
+11. [Constants & Configuration](#constants--configuration)
+12. [Types & Utilities](#types--utilities)
+13. [Scoring System](#scoring-system)
+14. [Threat Encyclopedia](#threat-encyclopedia)
+15. [Running the App](#running-the-app)
+16. [Test Cases](#test-cases)
+17. [Architecture Decision Records](#architecture-decision-records)
+18. [Credits & Data Sources](#credits--data-sources)
 
 ---
 
 ## What This App Is
 
-**SALVATORE is a dual-engine, offline URL threat analyzer.** Phases 0–3 of the V1.5 roadmap are complete.
+**SALVATORE is a dual-engine, offline URL threat analyzer.**
 
 | It IS | It is NOT |
 |---|---|
 | A deterministic heuristic analyzer (V1) with explainable, per-signal scoring | A cloud scanner |
 | Paired with a static, on-device Random Forest classifier (`rf_model.json`) | A real-time blocklist or reputation lookup |
-| Combined through a cascaded Moderate-tier arbitration layer | A behavioral malware sandbox |
+| Combined through a rule that lets ML raise a V1 Moderate result to High | A behavioral malware sandbox |
 | A privacy-preserving tool: no URL ever leaves the device | A network-dependent service |
 
-The V1 engine extracts structural, lexical, semantic, and entropic features from a URL string and accumulates weighted suspicion indicators. The V2 track converts the same URL into a fixed 20-feature vector and evaluates it against a Random Forest stored as flat JSON arrays. A hybrid layer combines the two verdicts. Every analysis runs entirely on-device.
+The V1 engine extracts structural, lexical, semantic, and entropic features from a URL string and accumulates weighted suspicion indicators. The V2 track converts the same URL into a fixed 20-feature vector and evaluates it against a Random Forest stored as flat JSON arrays. A hybrid layer combines the two verdicts. The model is an experimental second opinion: it has material error rates (see [Known Limitations](#known-limitations)) and should not be read as a determination that a URL is safe or malicious. Every analysis runs entirely on-device.
 
-### Current artifact status
+### Shipped model
 
-`src/data/rf_model.json` and `src/data/benchmarks/*.json` (`metrics.json`, `robustness_metrics.json`) currently ship as **Phase 3 schema-valid placeholder artifacts**. They exercise the full inference, arbitration, and Benchmarks UI code paths but are not the trained model or real evaluation output. They will be replaced with the trained 100-tree model and its measured metrics in Phase 4. For that reason this README intentionally omits accuracy, F1, and other performance figures. Values shown on the in-app Benchmarks screen are placeholders until Phase 4 lands.
+| Property | Value |
+|---|---|
+| Model | Random Forest, `salvatore-multisource-v5` |
+| Size | 100 trees, at most 22 leaves per tree, 145,361 bytes |
+| Input | 20 URL-string features |
+| Decision threshold | 0.5 |
+| Held-out PhiUSIIL result | Accuracy 86.8%, recall 77.3%, false-positive rate 6.0% (homepage URLs only for legitimate sites) |
+| PhreshPhish result (cohort not used for selection) | Accuracy 73.6%, recall 60.6%, false-positive rate 13.4% |
+
+Details are in [Model Evaluation](#model-evaluation).
 
 ---
 
@@ -86,18 +98,18 @@ User Input (URL String)
                                     v
                   +-------------------------------------+
                   | computeHybridVerdict()              |
-                  | cascaded arbitration:               |
-                  |  V1 Critical (>= 76) authoritative  |
-                  |  V1 High (51-75)     authoritative  |
-                  |  V1 Low (<= 25)      authoritative  |
-                  |  V1 Moderate (26-50) -> ML arbitrates|
-                  |   when arbitration is enabled       |
+                  | upgrade-only arbitration:           |
+                  |  V1 Critical (>= 76) unchanged      |
+                  |  V1 High (51-75)     unchanged      |
+                  |  V1 Low (<= 25)      unchanged      |
+                  |  V1 Moderate (26-50) -> High if     |
+                  |   ML probability >= 0.7             |
                   +------------------+------------------+
                                      |
                                      v
                   +-------------------------------------+
-                  | ResultScreen: AnalysisReport +      |
-                  | MlPrediction + HybridVerdict        |
+                  | computeDisplayRisk()                |
+                  | one level, risk score, and color    |
                   +-------------------------------------+
 ```
 
@@ -118,15 +130,14 @@ salvatore-url-analyzer/
 +-- src/
 |   +-- screens/
 |   |   +-- HomeScreen.tsx        # URL input + validation + analysis trigger
-|   |   +-- ResultScreen.tsx      # Dual-engine report, ML drawer, Copy Dual Report
+|   |   +-- ResultScreen.tsx      # Single-verdict report, model details drawer, Copy Report
 |   |   +-- BenchmarksScreen.tsx  # Offline model benchmark display
 |   |   +-- ThreatInfoScreen.tsx  # Threat Encyclopedia (collapsible, auto-scroll)
 |   |
 |   +-- components/
 |   |   +-- RiskCard.tsx          # V1 score dial, risk level, confidence badge
 |   |   +-- RiskGauge.tsx         # Gauge primitive
-|   |   +-- HybridVerdictCard.tsx # Dual verdict strip + clickable V1 / ML tiles
-|   |   +-- MlPredictionCard.tsx  # Collapsible ML drawer (top-3 contributions, latency)
+|   |   +-- MlPredictionCard.tsx  # Collapsible model details drawer (top factors)
 |   |   +-- BreakdownItem.tsx     # Single heuristic finding + info button
 |   |   +-- BrandImpersonationCard.tsx
 |   |   +-- PathAnalysisCard.tsx
@@ -140,7 +151,7 @@ salvatore-url-analyzer/
 |   |   +-- suppressionEngine.ts  # False-positive dampening for trusted domains
 |   |   +-- scoringEngine.ts      # Weighted accumulation + severity floors
 |   |   +-- featureExtractor.ts   # V2: 20-feature deterministic extractor
-|   |   +-- mlEngine.ts           # V2: RF inference, Saabas attributions, hybrid verdict
+|   |   +-- mlEngine.ts           # V2: RF inference, Saabas attributions, hybrid verdict, display risk
 |   |
 |   +-- constants/                # Static reference data
 |   |   +-- brands.ts
@@ -151,10 +162,10 @@ salvatore-url-analyzer/
 |   |
 |   +-- data/
 |   |   +-- threatDatabase.ts     # Encyclopedia content
-|   |   +-- rf_model.json         # Flat-array Random Forest (placeholder until Phase 4)
+|   |   +-- rf_model.json         # Flat-array Random Forest (100 trees)
 |   |   +-- benchmarks/
-|   |       +-- metrics.json              # Engine metrics (placeholder until Phase 4)
-|   |       +-- robustness_metrics.json   # Mutation robustness (placeholder until Phase 4)
+|   |       +-- metrics.json              # Engine metrics
+|   |       +-- robustness_metrics.json   # Mutation robustness
 |   |
 |   +-- types/
 |   |   +-- engine.ts             # V1 interfaces (frozen) + appended V2 feature types
@@ -170,10 +181,13 @@ salvatore-url-analyzer/
 |   +-- eval_v1.ts                # Offline batch evaluation of the V1 engine
 |   +-- generate_fixture.ts       # Deterministic edge-case fixture generator
 |
++-- ml/                           # Python training and evaluation pipeline
+|   +-- data/README.md            # Dataset sources, splits, and reproduction steps
+|
 +-- docs/
 |   +-- FEATURE_SPEC.md           # Feature extraction specification (source of truth for parity)
 |
-+-- tests/                        # 104 unit tests (node:test via tsx)
++-- tests/                        # 109 unit tests (node:test via tsx)
 |   +-- fixtures/fixture.json
 |   +-- heuristics.test.ts
 |   +-- brandImpersonation.test.ts
@@ -181,6 +195,7 @@ salvatore-url-analyzer/
 |   +-- scoring.test.ts
 |   +-- featureExtractor.test.ts
 |   +-- mlEngine.test.ts
+|   +-- test_feature_parity.py    # Python feature extractor parity (run separately)
 |
 +-- assets/images/                # App icons, splash screen assets
 +-- app.json                      # Expo configuration
@@ -341,20 +356,133 @@ HIGH_CONFIDENCE_SIGNALS (@ symbol, typosquatting, etc.) -> +10 bonus
 - **Traversal.** For each tree, start at node 0 and follow `features[name] <= threshold` to the left child, otherwise the right child, until a leaf. The forest probability is the mean of leaf values across trees.
 - **Saabas attributions.** At each step, the change in node value (`value[child] - value[parent]`) is credited to the splitting feature. Deltas are summed per feature per tree, then averaged across trees. The three features with the largest mean absolute contribution are returned as `topFeatures`, each with its signed mean contribution and the observed feature value.
 - **Output.** `MlPrediction` carries `probability`, `isMalicious` (probability >= 0.5), a `confidence` level derived from distance to 0.5, `latencyMs`, and `topFeatures`.
-- **Size budget.** The trained model must stay under 150 KB so it ships inside the Expo Go bundle with pure TypeScript inference.
+- **Size budget.** The model is kept under 150,000 bytes (currently 145,361) so it ships inside the Expo Go bundle with pure TypeScript inference.
 
-### `computeHybridVerdict()` — Cascaded Arbitration
+### `computeHybridVerdict()` — Upgrade-Only Arbitration
 
-V1 severity classes remain authoritative at the extremes; ML only arbitrates the ambiguous middle tier.
+A V1 Moderate result becomes High when the ML probability is 0.7 or above. Every other result is the V1 result, unchanged. ML never lowers a verdict.
 
-| V1 level | Hybrid behavior |
-|---|---|
-| Critical (>= 76) | V1 authoritative |
-| High (51–75) | V1 authoritative |
-| Low (<= 25) | V1 authoritative |
-| Moderate (26–50) | If arbitration is enabled: ML probability >= 0.70 -> High; <= 0.25 -> Low; otherwise Moderate |
+| V1 level | ML probability | Hybrid verdict |
+|---|---|---|
+| Moderate (26–50) | >= 0.7 | High |
+| Moderate (26–50) | < 0.7 | Moderate |
+| Low, High, Critical | any | Same as V1 |
 
-Arbitration is gated by `hybrid_validation.enable_arbitration` in `metrics.json`, and can be overridden per call. When disabled, the hybrid verdict equals the V1 verdict. The result records whether arbitration was applied and which source decided (`v1_authoritative` or `ml_arbitrated`).
+The upgrade is gated by `hybrid_validation.enable_arbitration` in `metrics.json` (currently `true`) and can be overridden per call. The result is marked `ml_arbitrated` only when ML raised the verdict, and `v1_authoritative` otherwise. This rule is the one evaluated in `ml/evaluate.py`. The 0.7 upgrade cutoff is separate from the 0.5 threshold behind `isMalicious`.
+
+### `computeDisplayRisk()` — Displayed Result
+
+The app shows one level, one risk score, and one color.
+
+| Case | Level | Risk score | Color |
+|---|---|---|---|
+| Model raised the verdict | High | The larger of the V1 score and 51 | High |
+| All other results | V1 level | V1 score | V1 color |
+
+The number is a 0–100 risk score, not a probability. A score raised to 51 marks the bottom of the High band and is not a measurement from the model. The confidence shown beside it always comes from the V1 signals.
+
+---
+
+## Model Evaluation
+
+Figures come from `src/data/benchmarks/metrics.json` and `robustness_metrics.json` unless stated otherwise. Values marked "computed" are derived from those files. Percentages are rounded.
+
+### Training data
+
+| Source | Rows | Share of total sample weight (computed) |
+|---|---:|---:|
+| PhiUSIIL training split | 165,278 | 30% together with path variants |
+| Synthetic path and query variants of PhiUSIIL training URLs | 73,438 | (included above) |
+| Historical external URLs, plus the same number of protocol-swapped variants | 11,642 + 11,642 | 15% |
+| PhishFusion | 62,371 | 15% |
+| PhishTank-sourced corpus with phishing and benign labels | 19,068 | 40% |
+
+Sources and preparation steps are described in `ml/data/README.md`.
+
+### PhiUSIIL held-out test
+
+35,392 URLs (20,228 legitimate, 15,164 phishing), with no registrable domain shared with the PhiUSIIL training or validation splits. All legitimate URLs in this test are homepages.
+
+| Engine | Accuracy | Precision | Recall | F1 | False-positive rate | ROC AUC |
+|---|---:|---:|---:|---:|---:|---:|
+| V1 Primary (score >= 51) | 58.4% | 99.1% | 3.0% | 0.058 | 0.02% | 0.718 |
+| V1 Sensitive (score >= 26) | 63.3% | 99.7% | 14.5% | 0.253 | 0.03% | 0.718 |
+| Random Forest (p >= 0.5) | 86.8% | 90.6% | 77.3% | 0.834 | 6.0% | 0.946 |
+
+Median Random Forest inference time was 0.052 ms per URL, excluding feature extraction, measured under Node during evaluation. It has not been measured on a phone.
+
+### PhreshPhish test cohorts
+
+Each cohort holds 5,000 URLs from the PhreshPhish test split, 2,500 per class, one per registrable domain.
+
+| Cohort | Role | Accuracy | Precision | Recall | F1 | False-positive rate | ROC AUC |
+|---|---|---:|---:|---:|---:|---:|---:|
+| First | Used to select the model | 72.2% | — | — | — | — | — |
+| Second | Not used for fitting or selection | 73.6% | 81.9% | 60.6% | 0.697 | 13.4% | 0.741 |
+
+The first-cohort figure is the selected candidate's `diagnostic_accuracy` in `metrics.json` and is not an independent estimate. The second-cohort figures come from `ml/fresh_check.json`: 984 of 2,500 phishing URLs were missed and 336 of 2,500 legitimate URLs were flagged. Both cohorts are class-balanced, so precision on real traffic, where phishing is rarer, would differ.
+
+### Hybrid verdict, before and after
+
+Measured on the PhiUSIIL validation split (34,698 URLs), where a High or Critical verdict counts as a detection.
+
+| Verdict | Recall (computed) | F1 | False-positive rate |
+|---|---:|---:|---:|
+| V1 alone | 2.9% (416 of 14,551) | 0.056 | 0.03% |
+| Hybrid | 14.6% (2,127 of 14,551) | 0.255 | 0.03% |
+
+Recall is computed from the recorded F1 and false-positive rate, using the validation class counts in `ml/data/README.md`. The same split was used to decide whether to enable arbitration, so these figures are not an independent estimate. Hybrid recall stays low because ML can act only on URLs that V1 already rates Moderate.
+
+### Feature ablation
+
+PhiUSIIL held-out test, Random Forest only.
+
+| Features | Accuracy | Precision | Recall | F1 | False-positive rate | ROC AUC |
+|---|---:|---:|---:|---:|---:|---:|
+| Lexical 10 | 73.6% | 81.6% | 49.5% | 0.616 | 8.4% | 0.784 |
+| Derived 10 | 75.0% | 80.0% | 55.5% | 0.656 | 10.4% | 0.719 |
+| Combined 20 | 86.8% | 90.6% | 77.3% | 0.834 | 6.0% | 0.946 |
+
+### Mutation robustness
+
+Fixed offline transformations applied to PhiUSIIL test URLs: 500 phishing and 500 legitimate per family (percent-encoding: 500 phishing only). Mutated URLs keep their source labels. "Detection" is recall on phishing URLs before and after mutation. "FPR" is the share of mutated legitimate URLs flagged.
+
+| Mutation family | V1 detection | V1 FPR | RF detection | RF FPR |
+|---|---:|---:|---:|---:|
+| Homoglyph substitution | 1.6% → 3.4% | 0.0% | 85.2% → 95.2% | 93.2% |
+| Hyphen insertion | 3.2% → 7.2% | 0.0% | 77.4% → 92.4% | 36.0% |
+| Subdomain brand prepend | 3.2% → 96.0% | 100.0% | 77.4% → 76.0% | 9.8% |
+| Path auth expansion | 4.0% → 4.0% | 0.0% | 77.8% → 76.2% | 5.0% |
+| Percent-encoding obfuscation | 7.4% → 7.4% | n/a | 43.6% → 41.0% | n/a |
+
+A rise in detection is not by itself an improvement. Where the false-positive rate is also high, the engine is reacting to the mutation rather than to whether the site is malicious.
+
+---
+
+## Known Limitations
+
+**Bare domains are flagged.** The model often scores a legitimate domain as phishing when it is written without `www.`. Scores from the shipped model for `https://` URLs with no trailing slash:
+
+| Domain | Without `www.` | With `www.` |
+|---|---:|---:|
+| `github.com` | 0.62 | 0.29 |
+| `google.com` | 0.65 | 0.34 |
+| `wikipedia.org` | 0.64 | 0.29 |
+| `amazon.com` | 0.65 | 0.34 |
+
+A likely cause is the training data: `ml/data/README.md` records that every legitimate URL in the PhiUSIIL training split is an HTTPS `www.` homepage. The result screen does not display the model's output as a verdict, and a V1 Low result stays Low. The model details drawer can still show factors raising the model's estimate for a well-known site.
+
+**Phishing URLs with paths are often missed.** On the PhiUSIIL test, the model missed 3,069 of 5,049 phishing URLs that have a path (60.8%, computed), against 376 of 10,115 at the root path (3.7%, computed).
+
+**The PhiUSIIL test has no legitimate URLs with paths.** Its 6.0% false-positive rate and 90.6% precision say nothing about ordinary links to pages within a site. In a small convenience sample of 26 funding links taken from `package-lock.json` and assumed benign, 19 were flagged. That sample also informed development.
+
+**Three features are never used.** The forest has no splits on `is_url_shortener`, `has_char_substitution_brand`, or `has_redirect_brand_abuse`. They are computed but cannot affect the score.
+
+**The first PhreshPhish cohort was used to choose the model.** Accuracy on it carried 40% of the selection score. Use the second cohort for an estimate of performance. The PhiUSIIL test split was also reused during development.
+
+**Parity with the original scikit-learn model has not been independently reproduced.** The training pipeline records a maximum difference of about 5.3e-14 between scikit-learn and TypeScript probabilities on the PhiUSIIL test. The scikit-learn model file is not in the repository, so that check was not repeated during app integration. What was repeated is a comparison of the TypeScript engine with a separate Python traversal of the exported JSON on the 40 fixture URLs, which showed no difference.
+
+**Scores near 0.5 are weak evidence.** Small changes in URL form can move a result across the threshold. For example, `https://paypal.com.evil.xyz/` scores 0.48.
 
 ---
 
@@ -364,24 +492,19 @@ Arbitration is gated by `hybrid_validation.enable_arbitration` in `metrics.json`
 URL input with real-time validation via `validators.ts`. On submit it calls `analyzeUrl()` and routes to the result page with the serialized V1 `AnalysisReport`. Provides navigation to Model Benchmarks and the Threat Encyclopedia.
 
 ### `ResultScreen.tsx`
-Deserializes the V1 report, then runs `extractFeatures()`, `predictUrlMl()`, and `computeHybridVerdict()` locally. Renders the V1 `RiskCard`, the `HybridVerdictCard`, the collapsible `MlPredictionCard`, then suppression context, brand impersonation, path analysis, and structural heuristic findings. The action bar provides:
+Deserializes the V1 report, then runs `extractFeatures()`, `predictUrlMl()`, and `computeHybridVerdict()` locally. Renders a single `RiskCard` with the level, risk score, and color from `computeDisplayRisk()`. When the model raised the result, the line "Raised to High by the on-device model." appears under the card. Suppression context, brand impersonation, path analysis, and structural heuristic findings follow, then the collapsed model details drawer. The action bar provides:
 - **Model Benchmarks** and **Threat Encyclopedia** navigation.
-- **Copy Dual Report**: copies a plain-text report to the clipboard containing the URL, hybrid verdict and source, V1 score and level, ML probability and confidence, the top 3 ML features with signed contributions, and the list of triggered V1 signals.
-
-### `HybridVerdictCard.tsx`
-A dual verdict strip: a hybrid verdict badge, a source pill (`V1 Authoritative` or `ML Arbitrated`, with the relevant confidence), and two tappable tiles. The V1 Heuristic tile shows the 0–100 score and level and scrolls to the structural findings. The ML Random Forest tile shows the probability and confidence and toggles the ML drawer.
+- **Copy Report**: copies a plain-text report to the clipboard containing the URL, risk level, risk score, the raised note when it applies, the triggered signals, and the top 3 model factors with the direction of each.
 
 ### `MlPredictionCard.tsx`
-A Reanimated collapsible drawer. The header shows the phishing probability and inference latency in milliseconds. The expanded body shows the top 3 Saabas feature contributions, each with a formatted feature name, observed value, and a signed bar (red pushes toward malicious, green toward benign).
+A Reanimated collapsible drawer titled "Model details (experimental)", collapsed by default. It lists the top 3 factors, each with a formatted feature name, observed value, and a bar (red raises the model's estimate of risk, green lowers it). It shows no probability or score.
 
 ### `BenchmarksScreen.tsx`
 Offline benchmark display, read entirely from bundled JSON:
 - **Engine comparison** table for V1 Primary, V1 Sensitive, and the RF baseline, with a toggle for **feature ablation** (lexical 10, derived 10, combined 20).
 - **2x2 confusion matrices** for V1 Primary and the RF baseline, plus the hybrid arbitration status pill.
 - **Top-10 feature importances** as a bar list.
-- **Mutation robustness** breakdown across 5 mutation families, showing original detection rate and the post-mutation rate and percentage-point drop for V1 and RF.
-
-Until Phase 4, the values shown come from placeholder artifacts (see [Current artifact status](#current-artifact-status)).
+- **Mutation robustness** breakdown across 5 mutation families, showing for V1 and RF the post-mutation detection rate, the percentage-point change, and that engine's own original rate.
 
 ### `ThreatInfoScreen.tsx`
 The Threat Encyclopedia: collapsible rows grouped by category, with auto-scroll to the focused threat when opened from an info button (`ScrollView` ref + `measureLayout`), and a score badge on each row.
@@ -395,8 +518,9 @@ V1 presentation components: score dial with risk level and confidence badge; a s
 
 | Command | Purpose |
 |---|---|
-| `npm test` | Runs the 104 unit tests (`node --import tsx --test tests/*.test.ts`) covering V1 engines and the V2 extractor and ML engine |
+| `npm test` | Runs the 109 unit tests (`node --import tsx --test tests/*.test.ts`) covering V1 engines and the V2 extractor and ML engine |
 | `npx tsc --noEmit` | Type check |
+| `python -m unittest tests.test_feature_parity.FeatureParity.test_fixtures` | Checks the Python feature extractor against the fixtures (needs the packages in `ml/requirements.txt`) |
 | `npx tsx scripts/extract_batch.ts <input.txt\|csv> <output.json>` | Offline batch feature extraction. Output: `[{ url, features: number[20] }]` |
 | `npx tsx scripts/eval_v1.ts <input.csv> [output.json]` | Offline evaluation of the V1 engine over a CSV with a `url` column (and optional `label`). Default output: `experiments/v1_test_predictions.json` |
 | `npx tsx scripts/generate_fixture.ts` | Regenerates the deterministic edge-case fixture at `tests/fixtures/fixture.json` |
@@ -449,7 +573,7 @@ V1 types are frozen; V2 types are append-only. Every V1 engine emits `HeuristicR
 ### Design Principle
 > **V1 scores are weighted heuristic suspicion indicators, not probabilities of maliciousness.**
 
-A score of 60 means the URL exhibits indicator patterns that collectively score 60 on a suspicion-weighted scale, not a 60% chance of phishing. The ML probability is a separate quantity: the mean leaf value across the forest's trees, whose calibration is only meaningful once the trained model is in place.
+A score of 60 means the URL exhibits indicator patterns that collectively score 60 on a suspicion-weighted scale, not a 60% chance of phishing. The displayed number is likewise a risk score. The model's internal output, the mean leaf value across the forest's trees, is used only to decide the Moderate-to-High upgrade and the direction of the listed factors. It has not been checked for calibration.
 
 ### Two Independent V1 Axes
 
@@ -512,7 +636,7 @@ npm test
 
 ## Test Cases
 
-Expected V1 classifications (the hybrid verdict matches V1 for Critical, High, and Low results; Moderate results may be arbitrated by ML when arbitration is enabled):
+Expected V1 classifications (the hybrid verdict matches V1 for Critical, High, and Low results; a Moderate result becomes High when the ML probability is 0.7 or above):
 
 | URL | Expected V1 Risk | Primary Trigger |
 |---|---|---|
@@ -538,14 +662,24 @@ Speed, privacy, and offline reliability. A network-dependent scanner adds latenc
 Heuristics alone are fully explainable but rigid: fixed weights cannot capture interactions between features, and each rule can be evaded individually. A learned model captures those interactions but is opaque and, on its own, can be pushed across its decision boundary by adversarial URL mutations. SALVATORE pairs the two:
 
 - **Interpretable V1 core.** Every V1 risk point traces to a named signal and reason.
-- **Pure-TypeScript, flat-array forest.** Trees are stored as parallel numeric arrays and traversed with a simple loop. Inference is expected to take under 2 ms per URL, with no native C++ runtime or TFLite/ONNX binary, which keeps the app compatible with Expo Go and avoids binary bloat. The model file is budgeted at under 150 KB.
-- **Explainable ML.** Saabas path contributions attribute each prediction to specific features, so the ML verdict is also inspectable, showing the top 3 contributions in the UI.
-- **V1 severity floors guard against evasion.** ML cannot override V1 Critical, High, or Low. It only arbitrates the Moderate tier, where V1 is least certain. An adversarial mutation that fools the forest therefore cannot downgrade a URL V1 has already classified as Critical or High.
-
-The latency figure is a design target to be verified against the trained model in Phase 4; the shipped placeholder model is not representative.
+- **Pure-TypeScript, flat-array forest.** Trees are stored as parallel numeric arrays and traversed with a simple loop. Inference needs no native C++ runtime or TFLite/ONNX binary, which keeps the app compatible with Expo Go and avoids binary bloat. The model file is kept under 150,000 bytes.
+- **Explainable ML.** Saabas path contributions attribute each prediction to specific features, so the model is also inspectable: the UI lists its top 3 factors and the direction of each.
+- **ML can only raise a verdict.** It cannot change V1 Critical, High, or Low, and it cannot lower Moderate. A URL mutation that fools the forest therefore cannot reduce the verdict V1 has given.
 
 ### Why Expo / React Native?
 Cross-platform (iOS, Android, Web) from a single codebase. Expo manages native modules and build tooling, and TypeScript throughout enables strict typing of both analysis tracks.
+
+---
+
+## Credits & Data Sources
+
+The training pipeline, evaluation scripts, and trained model in `ml/` were developed by **jatin**.
+
+Datasets used (see `ml/data/README.md` for pinned versions and checksums):
+
+- [PhiUSIIL Phishing URL Dataset](https://archive.ics.uci.edu/dataset/967/phiusil%2Bphishing%2Burl%2Bdataset), UCI Machine Learning Repository.
+- [PhreshPhish](https://huggingface.co/datasets/phreshphish/phreshphish) by Dalton, Gowda, Rao, Pargi, Hadj Khodabakhshi, Rombs, Jou, and Marwah (2025), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Historical benign and PhishTank URL lists, PhishFusion, and a PhishTank-sourced corpus, from the pinned mirrors listed in that file.
 
 ---
 
