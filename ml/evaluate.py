@@ -168,6 +168,12 @@ def main():
                model_size_bytes=(ML/'rf_model.json').stat().st_size, python_ts_parity_max_abs_diff=diff,
                hybrid_validation=arbitration, selection=json.loads((MODELS/'selection.json').read_text()),
                max_leaf_nodes=model.max_leaf_nodes, ablation=dict(combined_20=rm))
+    selected = max((c for c in out['selection'] if c['bytes'] < 150000 and c['validation_f1'] >= .8755),
+                   key=lambda c: c['selection_score'])
+    out['training_composition'] = dict(original_rows=split_n, path_variants=selected['augmented_rows'],
+                                       external_originals=selected['external_original_rows'],
+                                       external_scheme_variants=selected['external_scheme_variants'],
+                                       external_weight_fraction=selected['external_weight'])
     for name, offset in [('lexical_10', 0), ('derived_10', 10)]:
         ab = json.loads(export(joblib.load(MODELS/f'{name}.joblib')))
         for t in ab['trees']:

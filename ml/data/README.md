@@ -31,10 +31,37 @@ python ml/data/prepare_dataset.py /path/to/PhiUSIIL_Phishing_URL_Dataset.csv
 
 From the repository root, use Python 3.12 and Node. Install the Python packages in a virtual environment with `python -m pip install -r ml/requirements.txt`. The reference runner uses the app's installed tsx package or a local installation made with `npm install --prefix ml --no-save --package-lock=false tsx@4.23.15`.
 
-Run `python -m ml.train` followed by `python -m ml.evaluate`. For a single Python prediction use `python -m ml.predict https://example.org`. The four integration files are in `ml/`. The export uses the app's leaf marker of −2 and stores positive-class probabilities at every node for the app's feature contributions. The parity test compares every feature on 40 fixtures and a fixed 200-URL training sample before fitting. Evaluation also compares every held-out app probability against the Python model.
+Place the two external label files described below in `ml/data/raw/`, then run `python -m ml.train` followed by `python -m ml.evaluate`. For a single Python prediction use `python -m ml.predict https://example.org`. The four integration files are in `ml/`. The export uses the app's leaf marker of −2 and stores positive-class probabilities at every node for the app's feature contributions. The parity test compares every feature on 40 fixtures and a fixed 200-URL training sample before fitting. Evaluation also compares every held-out app probability against the Python model.
 
-All 94,475 legitimate training URLs are HTTPS www homepages. All 20,228 legitimate test URLs have root paths. In an initial run without augmentation, appending an account path caused 500 of 500 sampled legitimate test domains to be flagged. Consequently the final training run augments a deterministic sample of training-only root URLs from both classes with ordinary paths and queries, including the bare-host form of www domains. The bare-host variant was added after an intermediate model flagged all 26 package funding links. This convenience sample also informed development. These variants inherit the source label as a modeling assumption. The validation challenge uses distinct path templates and validation-only domains. Model selection maximizes the mean of original and challenge validation F1 subject to an uncompressed size under 150,000 bytes. The extra rows are recorded in the model selection results, while dataset counts describe original labeled rows. The same test split was reused after inspecting the initial stress test.
+All 94,475 legitimate training URLs are HTTPS www homepages. All 20,228 legitimate test URLs have root paths. In an initial run without augmentation, appending an account path caused 500 of 500 sampled legitimate test domains to be flagged. Consequently the final training run augments a deterministic sample of training-only root URLs from both classes with ordinary paths and queries, including the bare-host form of www domains. The bare-host variant was added after an intermediate model flagged all 26 package funding links. This convenience sample also informed development. These variants inherit the source label as a modeling assumption. The validation challenge uses distinct path templates and validation-only domains. The first release selected the highest mean F1 across original and challenge validation subject to an uncompressed size under 150,000 bytes. The extra rows are recorded in the model selection results, while dataset counts describe original labeled rows. The same test split was reused after inspecting the initial stress test.
 
 Both engines evaluate the same fixed mutations offline. A change of hostname or path can change a URL's actual destination. Mutation statistics therefore measure behavior under inherited labels. Rows without ground-truth labels or a negative class have null values for undefined rates. The percentage-point change in detection for each engine is relative to that engine's own original recall. The app's shared original-rate column displays the V1 rate. V1 latency measures analysis time, RF latency measures inference after feature extraction, both on the local Node runtime.
 
 For integration, the model belongs at `src/data/rf_model.json` and the two reports at `src/data/benchmarks/`. The CSV is for error review. Existing default-model unit tests contain probabilities and an arbitration decision hard-coded for the placeholder artifacts.
+
+## External generalization check and revised model
+
+The external comparison uses archived CIC benign URLs and verified PhishTank URLs as labeled at collection time. The files were retrieved on 8 December 2026. Put both original CSVs in `ml/data/raw/`. The loader verifies the following byte hashes. [Pinned source files and label documentation](https://github.com/shreyagopal/Phishing-Website-Detection-by-Machine-Learning-Techniques/tree/3cf68511e4a85988180be1d41687c7980181221c/DataFiles)
+
+| File | Input records | SHA-256 |
+|---|---:|---|
+| 1.Benign_list_big_final.csv | 35,378 | 07cd35b469ad2c1cbe8c4a56c59e76560b6253978e8e625e90286ff0f6bc18b2 |
+| 2.online-valid.csv | 14,858 | 6a9cb453f9ff880c1e070ec0cbed68ca34541641de74c491100e7df830214fc9 |
+
+The loader excludes domains found in any original split, removes duplicate normalized URLs and conflicting labels, then assigns each external registrable domain to one partition by a seeded hash. A fixed random sample balances the classes and caps URLs per domain and class at 60 for training and 10 for evaluation. This yields 11,642 training URLs, 844 validation URLs and 902 final test URLs. Each added training URL also has a protocol-swapped variant to reduce reliance on collection-era HTTP usage. Synthetic variants inherit their source labels.
+
+The revised training compares three external sample weights and three tree leaf limits. Selection maximizes mean F1 across original validation, its path challenge, and external validation. Candidates must fit the size limit and keep original validation F1 within three percentage points of the prior release. The external test sample was scored only after the model was selected. Source-specific sampling and historical labels limit how well its precision and false-positive rate predict live traffic.
+
+To repeat the paired check from a Git checkout of this branch, run the following after training. The local CSV includes each sampled URL, its source label, and both app predictions. Treat the URLs as data.
+
+```sh
+mkdir -p ml/data/eval
+git show 3aa921d:ml/rf_model.json > ml/data/eval/previous_model.json
+python -m ml.compare ml/data/eval/previous_model.json
+```
+
+The aggregate results are in `ml/generalization_check.json`. The individual comparisons are in `ml/data/eval/random_check.csv`.
+
+### Deployment comparison
+
+On the 902-URL external test, the candidate correctly classified 762 URLs versus 367 for the previous export. False alarms fell from 451 to 10, while phishing misses rose from 84 to 130. The candidate detected 85 of 192 HTTPS phishing URLs. On the original test split, phishing recall fell from 89.54% to 76.51%. The revised export is a comparison candidate pending independent evidence of sufficient phishing recall.
