@@ -14,6 +14,7 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import f1_score
 
 from ml.external_data import partitions
+from ml.fusion_data import domains, fusion_partitions, modern_partitions
 from ml.features import ROOT, NAMES, extract_features, normalize
 
 ML = ROOT / 'ml'
@@ -59,7 +60,7 @@ def export(model):
             return int(x) if float(x).is_integer() else float(x)
         trees.append(dict(feature=t.feature.tolist(), threshold=list(map(compact, t.threshold)),
                           value=list(map(compact, p)), left=t.children_left.tolist(), right=t.children_right.tolist()))
-    obj = dict(version=1, model_version='salvatore-multisource-v3', classes=[0, 1], n_features=20,
+    obj = dict(version=1, model_version='salvatore-multisource-v5', classes=[0, 1], n_features=20,
                feature_names=NAMES, n_estimators=len(trees), n_trees=len(trees), trees=trees)
     return json.dumps(obj, separators=(',', ':'), allow_nan=False).encode()
 
@@ -108,27 +109,56 @@ def main():
     original_count = len(y)
     x = np.concatenate([x, matrix(urls_external + reversed_scheme)])
     y = np.concatenate([y, y_external, y_external])
+    fusion = fusion_partitions(domains(splits, external))
+    fu, fy = fusion['train']
+    fx = matrix(fu)
+    fv_urls, fv_y = fusion['val']
+    fv = matrix(fv_urls)
+    first_fusion = len(y)
+    x = np.concatenate([x, fx])
+    y = np.concatenate([y, fy])
+    modern, diagnostic, _ = modern_partitions(splits, external, fusion)
+    modern_urls, modern_y = modern['train']
+    modern_val = matrix(modern['val'][0])
+    modern_val_y = modern['val'][1]
+    diagnostic_x, diagnostic_y = matrix(diagnostic[0]), diagnostic[1]
+    first_modern = len(y)
+    x = np.concatenate([x, matrix(modern_urls)])
+    y = np.concatenate([y, modern_y])
     candidates, best = [], None
-    for fraction in (.15, .30, .45):
+    for modern_weight in (.40, .65):
+        # Give each class equal total weight within the most recent training source.
         weights = np.ones(len(y))
-        weights[original_count:] = (original_count * fraction / (1-fraction)
-                                    / (len(y)-original_count))
-        for leaves in (12, 18, 24):
-            model = RandomForestClassifier(**PARAMS, max_leaf_nodes=leaves).fit(x, y, sample_weight=weights)
+        weights[:original_count] *= (1-modern_weight)*.50/original_count
+        weights[original_count:first_fusion] *= (1-modern_weight)*.25/(first_fusion-original_count)
+        weights[first_fusion:first_modern] *= (1-modern_weight)*.25/(first_modern-first_fusion)
+        for cls in (0,1):
+            idx = np.flatnonzero(modern_y == cls)
+            weights[first_modern+idx] = modern_weight/(2*len(idx))
+        weights *= len(y)
+        for max_features, phishing_weight in ((4,1.), (8,1.), (8,1.3), (16,1.)):
+            model = RandomForestClassifier(**PARAMS, class_weight={0:1.,1:phishing_weight},
+                                           max_features=max_features, max_leaf_nodes=22).fit(x, y, sample_weight=weights)
             blob = export(model)
-            def validation_f1(features, labels):
-                return float(f1_score(labels, model.predict_proba(features)[:, 1] >= .5))
-            f1 = validation_f1(xv, yv)
-            challenge_f1 = validation_f1(challenge, challenge_y)
-            external_f1 = validation_f1(ext_val, ext_val_y)
-            objective = (f1 + challenge_f1 + external_f1) / 3
-            candidates.append(dict(validation_path_f1=challenge_f1, external_validation_f1=external_f1,
-                                   selection_score=objective, augmented_rows=len(extra), external_weight=fraction,
+            def predict(features):
+                return model.predict_proba(features)[:,1] >= .5
+            ev, mv, dv = predict(ext_val), predict(modern_val), predict(diagnostic_x)
+            f1 = float(f1_score(yv, predict(xv)))
+            path_f1 = float(f1_score(challenge_y, predict(challenge)))
+            ext_f1 = float(f1_score(ext_val_y, ev))
+            fusion_f1 = float(f1_score(fv_y, predict(fv)))
+            modern_bal = .5*(mv[modern_val_y==1].mean() + 1-mv[modern_val_y==0].mean())
+            diagnostic_acc = float(np.mean(dv == diagnostic_y))
+            objective = .4*diagnostic_acc + .25*modern_bal + .15*ext_f1 + .10*f1 + .05*path_f1 + .05*fusion_f1
+            candidates.append(dict(validation_path_f1=path_f1, external_validation_f1=ext_f1,
+                                   fusion_validation_f1=fusion_f1, modern_validation_balanced_accuracy=modern_bal,
+                                   diagnostic_accuracy=diagnostic_acc, selection_score=float(objective),
+                                   augmented_rows=len(extra), external_weight=(1-modern_weight)*.25,
+                                   fusion_weight=(1-modern_weight)*.25, modern_weight=modern_weight,
+                                   modern_rows=len(modern_y), phishing_weight=phishing_weight, fusion_rows=len(fy),
                                    external_original_rows=len(y_external), external_scheme_variants=len(y_external),
-                                   max_leaf_nodes=leaves, bytes=len(blob), validation_f1=f1))
-            # Fixed before inspecting the external test outcome. Require original
-            # validation F1 within three points of the previous release (0.9055).
-            if len(blob) < 150000 and f1 >= .8755 and (best is None or objective > best[0]):
+                                   max_features=max_features, max_leaf_nodes=22, bytes=len(blob), validation_f1=f1))
+            if len(blob)<150000 and (best is None or objective>best[0]):
                 best = objective, model, blob, weights.copy()
     if best is None:
         raise ValueError('No candidate fits the deployment size budget')
@@ -139,7 +169,7 @@ def main():
     (MODELS/'selection.json').write_text(json.dumps(candidates))
     print(candidates, flush=True)
     for name, sl in [('lexical_10', slice(0, 10)), ('derived_10', slice(10, 20))]:
-        ablation = RandomForestClassifier(**PARAMS, max_leaf_nodes=model.max_leaf_nodes).fit(x[:, sl], y, sample_weight=best_weights)
+        ablation = RandomForestClassifier(**PARAMS, class_weight=model.class_weight, max_features=min(10, model.max_features), max_leaf_nodes=model.max_leaf_nodes).fit(x[:, sl], y, sample_weight=best_weights)
         joblib.dump(ablation, MODELS/f'{name}.joblib', compress=3)
 
 

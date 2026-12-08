@@ -31,7 +31,7 @@ python ml/data/prepare_dataset.py /path/to/PhiUSIIL_Phishing_URL_Dataset.csv
 
 From the repository root, use Python 3.12 and Node. Install the Python packages in a virtual environment with `python -m pip install -r ml/requirements.txt`. The reference runner uses the app's installed tsx package or a local installation made with `npm install --prefix ml --no-save --package-lock=false tsx@4.23.15`.
 
-Place the two external label files described below in `ml/data/raw/`, then run `python -m ml.train` followed by `python -m ml.evaluate`. For a single Python prediction use `python -m ml.predict https://example.org`. The four integration files are in `ml/`. The export uses the app's leaf marker of −2 and stores positive-class probabilities at every node for the app's feature contributions. The parity test compares every feature on 40 fixtures and a fixed 200-URL training sample before fitting. Evaluation also compares every held-out app probability against the Python model.
+Place the external source files listed below in `ml/data/raw/`, then run `python -m ml.train` followed by `python -m ml.evaluate`. For a single Python prediction use `python -m ml.predict https://example.org`. The four integration files are in `ml/`. The export uses the app's leaf marker of −2 and stores positive-class probabilities at every node for the app's feature contributions. The parity test compares every feature on 40 fixtures and a fixed 200-URL training sample before fitting. Evaluation also compares every held-out app probability against the Python model.
 
 All 94,475 legitimate training URLs are HTTPS www homepages. All 20,228 legitimate test URLs have root paths. In an initial run without augmentation, appending an account path caused 500 of 500 sampled legitimate test domains to be flagged. Consequently the final training run augments a deterministic sample of training-only root URLs from both classes with ordinary paths and queries, including the bare-host form of www domains. The bare-host variant was added after an intermediate model flagged all 26 package funding links. This convenience sample also informed development. These variants inherit the source label as a modeling assumption. The validation challenge uses distinct path templates and validation-only domains. The first release selected the highest mean F1 across original and challenge validation subject to an uncompressed size under 150,000 bytes. The extra rows are recorded in the model selection results, while dataset counts describe original labeled rows. The same test split was reused after inspecting the initial stress test.
 
@@ -50,18 +50,52 @@ The external comparison uses archived CIC benign URLs and verified PhishTank URL
 
 The loader excludes domains found in any original split, removes duplicate normalized URLs and conflicting labels, then assigns each external registrable domain to one partition by a seeded hash. A fixed random sample balances the classes and caps URLs per domain and class at 60 for training and 10 for evaluation. This yields 11,642 training URLs, 844 validation URLs and 902 final test URLs. Each added training URL also has a protocol-swapped variant to reduce reliance on collection-era HTTP usage. Synthetic variants inherit their source labels.
 
-The revised training compares three external sample weights and three tree leaf limits. Selection maximizes mean F1 across original validation, its path challenge, and external validation. Candidates must fit the size limit and keep original validation F1 within three percentage points of the prior release. The external test sample was scored only after the model was selected. Source-specific sampling and historical labels limit how well its precision and false-positive rate predict live traffic.
+The first external candidate compared three external sample weights and three tree leaf limits. Selection maximizes mean F1 across original validation, its path challenge, and external validation. Candidates must fit the size limit and keep original validation F1 within three percentage points of the prior release. The external test sample was scored only after the model was selected. Source-specific sampling and historical labels limit how well its precision and false-positive rate predict live traffic.
 
 To repeat the paired check from a Git checkout of this branch, run the following after training. The local CSV includes each sampled URL, its source label, and both app predictions. Treat the URLs as data.
 
 ```sh
 mkdir -p ml/data/eval
-git show 3aa921d:ml/rf_model.json > ml/data/eval/previous_model.json
+git show bb303a7:ml/rf_model.json > ml/data/eval/previous_model.json
 python -m ml.compare ml/data/eval/previous_model.json
 ```
 
 The aggregate results are in `ml/generalization_check.json`. The individual comparisons are in `ml/data/eval/random_check.csv`.
 
-### Deployment comparison
+### First external candidate (bb303a7)
 
 On the 902-URL external test, the candidate correctly classified 762 URLs versus 367 for the previous export. False alarms fell from 451 to 10, while phishing misses rose from 84 to 130. The candidate detected 85 of 192 HTTPS phishing URLs. On the original test split, phishing recall fell from 89.54% to 76.51%. The revised export is a comparison candidate pending independent evidence of sufficient phishing recall.
+
+## PhishFusion training and independent PhreshPhish test
+
+The first experiment in this round added PhishFusion labeled training examples. Retrieve `dataset/PhishFusion.csv` and `dataset/PhreshPhish/test_url_metadata.csv.gz` from the pinned mirror and place both files in `ml/data/raw/`. The final training run also requires the PhreshPhish metadata to reproduce the development cohort and exclude its domains. Retrieved on 8 December 2026. [Pinned metadata mirror](https://github.com/aI-area/PhishDetecting/tree/aedc3dd65fd92a187f5c174cd8a93a89588a98f6/dataset)
+
+| File | Source rows | SHA-256 |
+|---|---:|---|
+| PhishFusion.csv | 105,752 | c8af8da76bb6a521fcb7515eab802fec450dd10eafdfb49593096dcc07f1de8c |
+| test_url_metadata.csv.gz | 168,060 | ecc1efc3a8207f91b3953546011da5f35bc17907e7ae96ada6beb6635efa6dd7 |
+
+Normalize and deduplicate each source, discard conflicting labels, and exclude domains shared with earlier partitions. Split PhishFusion by a stable hash of its registrable domain. Weight its two classes equally and give HTTP and HTTPS equal total weight within its phishing class. An initial validation sweep compared 16 and 22 leaves. At 22 leaves, compare two source weights and five combinations of feature count and phishing-class training weight. The validation objective gives equal weight to original F1, path-challenge F1, historical external F1, PhishFusion F1, historical external HTTPS phishing recall and historical external specificity. The original validation floor and 150,000-byte size gate still apply.
+
+The original 5,000-domain diagnostic check used metadata from the official PhreshPhish test split. Its results are preserved in `ml/fusion_experiment.json`. The final independent check draws a second 5,000-domain cohort as described below. One randomly sampled URL represents each eligible domain, followed by random balanced class sampling. The dataset labels refer to collection time. Precision and accuracy on this balanced test need interpretation in light of the phishing prevalence in real traffic. The raw URLs and predictions stay in `ml/data/eval/fresh_predictions.csv`.
+
+```sh
+mkdir -p ml/data/eval
+git show 3aa921d:ml/rf_model.json > ml/data/eval/original_model.json
+git show bb303a7:ml/rf_model.json > ml/data/eval/previous_model.json
+python -m ml.fresh_check ml/data/eval/original_model.json ml/data/eval/previous_model.json
+```
+
+PhreshPhish is by Thomas Dalton, Hemanth Gowda, Girish Rao, Sachin Pargi, Alireza Hadj Khodabakhshi, Joseph Rombs, Stephan Jou and Manish Marwah (2025). This analysis uses URL metadata and source labels from revision `eca603e0ecd4f698f8d4d226c088659e72681239` for anti-phishing research. [Upstream dataset](https://huggingface.co/datasets/phreshphish/phreshphish) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+The fresh report also evaluates an optional abstention rule. Before reading the test examples, choose separate low and high score cutoffs on the original, historical external, PhishFusion and Common Crawl/PhishTank validation sources and the first diagnostic cohort. For each automatic decision type, each source must have at least 50 calls and a nominal Wilson upper bound on its error share of at most 5%. If a side never qualifies, it always goes to review. Cutoff search and domain clustering limit the statistical interpretation of that bound. The independent test reports coverage, wrong calls and errors among decided examples. The app continues to use the 0.5 binary threshold.
+
+### Final Common Crawl and PhishTank experiment
+
+Download `dataset/PhishTank.csv` from the same pinned mirror to `ml/data/raw/`. The file has 93,788 records, SHA-256 `b2adb3b26dc28de3a9a29f89298c736d3eaa81ddce71a1f35b014b093deb5e8d`, and was retrieved on 8 December 2026. Use its original phishing and benign labels. Exclude domains from all earlier labeled partitions and the first 5,000-domain diagnostic cohort. Assign the remaining domains to training or validation by the same 80/20 hash rule as PhishFusion. Fit on training records only.
+
+This revision tested source weights of 40% and 65% for the new corpus and four combinations of tree feature count and phishing class weight at 22 leaves per tree. The source-weight proportions describe the sample weights before any class multiplier. Of models under 150,000 bytes, select the highest weighted validation score. Its components are 40% diagnostic-cohort accuracy, 25% new-source balanced accuracy, 15% historical external F1, 10% original validation F1 and 5% each for path-challenge and PhishFusion F1. The first cohort became development data after its results informed the change. Avoid using its score as an independent estimate for this revision.
+
+The independent final audit samples 2,500 labeled URLs per class, one per registrable domain, with seed 92821. It excludes every domain in the first cohort and all domains from the training and validation sources and earlier benchmark partitions. Model fitting, selection and review cutoffs finish before scoring this audit. These are Salvatore-specific cohorts drawn from the published test release.
+
+On the second cohort, accuracy was 58.22% for the original release, 67.46% for the first external candidate, and 73.60% for this export. The new export missed 984 of 2,500 phishing URLs and flagged 336 of 2,500 legitimate URLs. On the older 902-URL benchmark, accuracy decreased from 84.48% to 80.49%. Neither automatic-decision cutoff passed the validation requirements for the optional review rule. The tested error rates support using this model as one risk signal.
