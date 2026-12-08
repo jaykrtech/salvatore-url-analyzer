@@ -90,7 +90,7 @@ User Input (URL String)
 |  scoringEngine.ts                    |   |        |                                |
 |   0-100 suspicion indicator          |   |        v                                |
 |   + confidence                       |   |   MlPrediction (probability,            |
-|        |                             |   |   confidence, top-3 features, latency)  |
+|        |                             |   |   confidence, top-5 features, latency)  |
 +--------+-----------------------------+   +-------------------+---------------------+
          |                                                     |
          +--------------------------+--------------------------+
@@ -135,7 +135,7 @@ salvatore-url-analyzer/
 |   |   +-- ThreatInfoScreen.tsx  # Threat Encyclopedia (collapsible, auto-scroll)
 |   |
 |   +-- components/
-|   |   +-- RiskCard.tsx          # V1 score dial, risk level, confidence badge
+|   |   +-- RiskCard.tsx          # Risk score dial, risk level, confidence badge
 |   |   +-- RiskGauge.tsx         # Gauge primitive
 |   |   +-- ModelAnalysisSection.tsx # Experimental model score and top 5 factors
 |   |   +-- BreakdownItem.tsx     # Single heuristic finding + info button
@@ -210,7 +210,7 @@ salvatore-url-analyzer/
 
 ## Analysis Pipeline
 
-Both tracks run synchronously, in one pass, with no async calls and no network access.
+Both tracks run synchronously with no network access: V1 when the URL is submitted on the home screen, ML when the result screen opens.
 
 ### Stage 1 — Normalization (`normalizer.ts`)
 Prepends `https://` if no protocol is present, trims whitespace, and bounds input length so the built-in `URL` parser can process it.
@@ -236,9 +236,9 @@ query      -> ?next=https://paypal.com
 | Engine | What it detects |
 |---|---|
 | `heuristics.ts` | HTTP, raw IP, suspicious TLD, domain length, hyphen abuse, subdomain depth, @ symbol, URL shorteners |
-| `brandImpersonation.ts` | Exact brand keyword, character substitution, Levenshtein typosquatting, auth keyword correlation, subdomain trust confusion |
+| `brandImpersonation.ts` | Subdomain trust confusion, character substitution, Levenshtein typosquatting |
 | `entropyEngine.ts` | Machine-generated domain patterns via digit/vowel ratio and alphanumeric clustering |
-| `pathAnalyzer.ts` | Auth bait in path, open redirect parameters, encoded redirect payloads, excessive URL encoding, suspicious file extensions, deep path structure, fragment abuse |
+| `pathAnalyzer.ts` | Auth bait keywords, redirect parameters naming a brand, excessive URL encoding, suspicious file extensions, deep path structure |
 
 Their results pass through `suppressionEngine.ts` (trust calibration) and `scoringEngine.ts` (0–100 suspicion indicator plus an independent confidence level).
 
@@ -266,7 +266,7 @@ Their results pass through `suppressionEngine.ts` (trust calibration) and `scori
 
 ### `brandImpersonation.ts` — Brand Impersonation Engine
 
-Five independent detection types, run in priority order:
+Three detection types. A hostname whose root is itself a trusted domain is skipped:
 
 **Type E (Subdomain Confusion)** — runs first, highest weight:
 `paypal.com.evil.xyz` has "paypal.com" in a subdomain while the actual root is "evil.xyz".
@@ -275,44 +275,37 @@ Five independent detection types, run in priority order:
 Deobfuscates the domain using the `charSubstitutions.ts` map (`0->o`, `1->l`, `3->e`, etc.), then checks whether the result matches a trusted brand root.
 
 **Type C (Typosquatting)**:
-Levenshtein edit distance against every trusted brand root. Edit distance 1 on domains of 5+ chars is Critical. Edit distance 2 on domains of 7+ chars is Strong.
-
-**Type A (Exact Keyword)**:
-A trusted brand root appears in the hostname but the domain is not the official one.
-
-**Type D (Auth Keyword Correlation)**:
-Runs only if a brand was already identified. Checks whether the hostname also contains auth bait keywords (login, verify, secure, etc.).
+Levenshtein edit distance against every trusted brand root. Triggers at edit distance 1 on root names of 5+ chars, or distance 2 on root names of 7+ chars; both are Critical. It runs only when neither of the other two types matched.
 
 ### `entropyEngine.ts` — Entropy Analysis Engine
 
-Computes three signals from the full hostname:
+Computes three signals from the full hostname (hostnames under 5 characters are skipped):
 - **Digit density**: `digits / totalLength > 0.30`
 - **Vowel ratio**: `vowels / letters < 0.20` (only if > 5 letters)
-- **Consecutive randomness**: 8+ alphanumeric chars with no clean alphabetic run
+- **Consecutive randomness**: a run of 8+ letters or digits, unless the whole hostname is only letters or only digits. A dot counts as neither, so an ordinary long label such as `malicious.net` also matches.
 
 Score caps at 18 and the tier is always `moderate`; entropy alone never forces a high risk classification.
 
 ### `pathAnalyzer.ts` — Path & Query Semantic Analyzer
 
-Tokenizes the path and query by splitting on `/ - _ = & ?`. Checks:
+Tokenizes the path and query by splitting on `/ - _ = & ? # .`. Checks:
 
 | Signal ID | Detection Method |
 |---|---|
-| `auth_bait` | 2+ auth keyword tokens from `authKeywords.ts` |
-| `redirect_abuse` | Query contains redirect params (`next`, `redirect`, `url`, `return`, `goto`, `redir`) pointing to an external URL containing a trusted brand |
+| `auth_bait` | 2+ auth keyword tokens from `authKeywords.ts` (the last path segment is currently missed unless a delimiter follows it) |
+| `redirect_abuse` | Query contains redirect params (`next`, `redirect`, `url`, `return`, `goto`, `redir`) and a brand name appears as a token in the path or query |
 | `encoded_path` | 3+ percent-encoded sequences (`%XX`) in the path |
-| `suspicious_file` | Path ends in `.exe`, `.scr`, `.bat`, `.ps1`, `.cmd`, `.apk` |
+| `suspicious_file` | Path ends in `.exe`, `.scr`, `.bat`, `.ps1`, `.cmd`, `.apk`, `.vbs`, `.lnk` |
 | `path_depth` | > 5 path segments |
-| `fragment_abuse` | Fragment (`#...`) contains a known brand name |
 
 ### `suppressionEngine.ts` — False Positive Suppression
 
-Without suppression, `accounts.google.com/login?next=/dashboard` would trigger `auth_bait`, `redirect_abuse`, and `subdomain_depth` (40+ points) and be falsely labeled high risk.
+For example, `https://accounts.google.com/signin/verify?next=https://paypal.com` triggers `redirect_abuse`, a Critical signal that would floor an untrusted URL at 76. On this trusted root it scores 3.
 
-1. Checks `rootDomain.tld` against the `TRUSTED_DOMAINS` registry.
-2. If matched: sets `isTrustedRoot = true` and applies a suppression multiplier (0.3–0.6).
-3. Marks specific signals for individual suppression (e.g., `auth_bait` on trusted domains).
-4. The scoring engine applies the multiplier to the accumulated score before classification.
+1. Checks whether the hostname is a `TRUSTED_DOMAINS` entry or a subdomain of one.
+2. If matched: sets `isTrustedRoot = true` and a suppression multiplier of 0.4 (0.32 when an entropy signal fires on an `api.`, `cdn.`, `assets.`, `static.`, `developer.`, or `auth.` host).
+3. Marks `auth_bait`, `path_depth`, `redirect_abuse`, and (on those hosts) `entropy_analysis` for individual suppression, which scales each to 30%.
+4. The scoring engine applies the multiplier to the accumulated score, then again to the final value.
 
 ### `scoringEngine.ts` — Weighted Accumulation Engine
 
@@ -324,12 +317,12 @@ for each triggered signal:
   riskAccumulator += effectiveRisk
 ```
 
-**Severity risk floor.** Only `critical` tier signals set a guaranteed minimum classification (score floored at 76). Strong, moderate, and weak signals accumulate naturally.
+**Severity risk floor.** Only unsuppressed `critical` tier signals set a minimum score of 76; on a trusted root that floor is dampened too. Strong, moderate, and weak signals accumulate naturally.
 
 **Confidence axis** (independent of risk):
 ```
 critical signal -> +25    strong -> +12    moderate -> +6    weak -> +3
-HIGH_CONFIDENCE_SIGNALS (@ symbol, typosquatting, etc.) -> +10 bonus
+@ symbol -> +10 bonus
 ```
 
 **Risk classification**:
@@ -492,7 +485,7 @@ A likely cause is the training data: `ml/data/README.md` records that every legi
 ## Frontend: Screens & Components
 
 ### `HomeScreen.tsx`
-URL input with real-time validation via `validators.ts`. On submit it calls `analyzeUrl()` and routes to the result page with the serialized V1 `AnalysisReport`. Provides navigation to Model Benchmarks and the Threat Encyclopedia.
+URL input, validated on submit via `validators.ts`. It then calls `analyzeUrl()` and routes to the result page with the serialized V1 `AnalysisReport`. Provides navigation to Model Benchmarks and the Threat Encyclopedia.
 
 ### `ResultScreen.tsx`
 Deserializes the V1 report, then runs `extractFeatures()`, `predictUrlMl()`, and `computeHybridVerdict()` locally. Renders a single `RiskCard` with the level, risk score, and color from `computeDisplayRisk()`. When the model raised the result, the line "Raised to High by the on-device model." appears under the card. Suppression context, brand impersonation, path analysis, and structural heuristic findings follow, then the Model Analysis section. The action bar provides:
@@ -513,7 +506,7 @@ Offline benchmark display, read entirely from bundled JSON:
 - **Mutation robustness** breakdown across 5 mutation families, showing for V1 and RF the post-mutation detection rate, the percentage-point change, and that engine's own original rate.
 
 ### `ThreatInfoScreen.tsx`
-The Threat Encyclopedia: collapsible rows grouped by category, with auto-scroll to the focused threat when opened from an info button (`ScrollView` ref + `measureLayout`), and a score badge on each row.
+The Threat Encyclopedia: collapsible rows grouped by category, with auto-scroll to the focused threat when opened from an info button (`ScrollView` ref + `measureLayout`), and a score badge on each row. Brand impersonation info buttons open the screen without focusing an entry, because their signal IDs do not match the encyclopedia IDs.
 
 ### `RiskCard.tsx`, `BreakdownItem.tsx`, `BrandImpersonationCard.tsx`, `PathAnalysisCard.tsx`
 V1 presentation components: score dial with risk level and confidence badge; a single triggered heuristic with tier badge and an info button; and the brand impersonation and path/query finding lists, each linking into the encyclopedia.
@@ -537,11 +530,11 @@ All scripts run offline. Large datasets and generated outputs should be kept out
 
 ## Constants & Configuration
 
-- `src/constants/brands.ts`: `TRUSTED_DOMAINS` record mapping official root domains to brand names (60+ entries), plus `BRAND_NAMES`, a flat array of root tokens. Used by brand impersonation, suppression, path analysis, and the V2 feature extractor.
+- `src/constants/brands.ts`: `TRUSTED_DOMAINS` record mapping official domains to brand names (46 entries), plus `BRAND_NAMES`, a flat array of root tokens. Used by brand impersonation, suppression, path analysis, and the V2 feature extractor.
 - `src/constants/authKeywords.ts`: high-risk authentication bait keywords (`secure`, `verify`, `login`, `signin`, `update`, `auth`, `account`, `support`, `billing`, `password`, `confirm`, and others).
-- `src/constants/charSubstitutions.ts`: homoglyph map (`0->o`, `1->l`, `3->e`, `@->a`, `$->s`, `5->s`, `7->t`, `!->i`, `|->l`).
+- `src/constants/charSubstitutions.ts`: homoglyph map (`0->o`, `1->l`, `3->e`, `@->a`, `$->s`, `5->s`, `4->a`, `7->t`, `8->b`, `9->g`, `vv->w`, `rn->m`). Detection substitutes one character at a time, so the two-character entries have no effect.
 - `src/constants/shorteners.ts`: known URL shortener domains (`bit.ly`, `tinyurl.com`, `t.co`, `ow.ly`, `goo.gl`, etc.).
-- `src/constants/suspiciousTlds.ts`: abuse-heavy TLDs (`.xyz`, `.top`, `.click`, `.gq`, `.ml`, `.tk`, `.icu`, `.cam`, `.monster`, `.buzz`, `.club`).
+- `src/constants/suspiciousTlds.ts`: abuse-heavy TLDs (`.xyz`, `.top`, `.click`, `.gq`, `.ml`, `.tk`, `.icu`, `.cam`, `.monster`, `.buzz`, `.club`, `.work`, `.am`).
 
 ---
 
@@ -564,13 +557,13 @@ interface HeuristicResult {
 const FEATURE_NAMES = [/* 20 names */] as const;
 type FeatureVector = Record<FeatureName, number>;
 ```
-V1 types are frozen; V2 types are append-only. Every V1 engine emits `HeuristicResult[]`, keeping the pipeline type-safe and UI rendering uniform.
+V1 types are frozen; V2 types are append-only. The V1 detection engines emit `HeuristicResult` objects, keeping the pipeline type-safe and UI rendering uniform.
 
 ### `src/utils/`
 - `parser.ts`: wraps the native `URL` API and splits the hostname into `subdomains[]`, `rootDomain`, and `tld`. Multi-part public suffixes (e.g. `co.uk`) are not recognized.
 - `normalizer.ts`: prepends `https://` when no protocol is detected, trims whitespace.
 - `validators.ts`: `URL` constructor in a try/catch to reject unparseable input.
-- `levenshtein.ts`: dynamic-programming edit distance used for typosquatting detection (also used in bounded form by the feature extractor).
+- `levenshtein.ts`: bounded dynamic-programming edit distance used for typosquatting detection and by the feature extractor.
 
 ---
 
@@ -588,7 +581,7 @@ A score of 60 means the URL exhibits indicator patterns that collectively score 
 **Axis 2 — Confidence (Low/Moderate/High).** Accumulated from signal severity tiers. Measures how well-corroborated the assessment is.
 
 ### Why Severity Floors for Critical Signals Only?
-A one-character typosquat of Google (`gooogle.com`) has a base score of +40 and would land in Moderate without a floor. A one-character typosquat has no innocent explanation, so the floor guarantees a Critical classification. By contrast, many hyphens in a domain (+20, Strong tier) are suspicious but have legitimate uses, so no floor is applied.
+A one-character typosquat of Google (`gooogle.com`) has a base score of +40 and would land in Moderate without a floor. The floor raises it to Critical. By contrast, many hyphens in a domain (+20, Strong tier) are suspicious but have legitimate uses, so no floor is applied.
 
 ---
 
@@ -599,22 +592,22 @@ Located in `src/data/threatDatabase.ts`. Contains 25+ entries covering 8 attack 
 | Category | Threats Covered |
 |---|---|
 | Protocol Analysis | HTTP, Uncommon Port |
-| Structural Analysis | Raw IP, @ Symbol, Subdomain Depth, Domain Length, Hyphens, Suspicious TLD, URL Shortener |
+| Structural Analysis | Raw IP, @ Symbol, Subdomain Depth, Domain Length, Suspicious TLD, URL Shortener |
 | Lexical Analysis | Excessive Hyphens, Auth Bait Keywords, Fragment Abuse |
 | Brand Impersonation | Exact Keyword, Character Substitution, Typosquatting, Subdomain Confusion, Auth+Brand Correlation |
-| Entropy Analysis | Machine-Generated Pattern |
+| Entropy Analysis | Machine-Generated Pattern, Digit Density, Vowel Ratio, Alphanumeric Clusters |
 | Redirect Analysis | Open Redirect Abuse, Encoded Redirect |
 | Encoding & Obfuscation | Excessive URL Encoding |
 | Payload Indicators | Suspicious File Extension, Deep Path |
 
-Each entry contains an overview, a technical mechanism, how attackers use it, a concrete example, and a defense note.
+Each entry contains an overview, a technical mechanism, how attackers use it, a concrete example, and a defense note. Some entries describe threats the engine does not currently detect: Uncommon Port, Fragment Abuse, Exact Keyword, Auth+Brand Correlation, and Encoded Redirect.
 
 ---
 
 ## Running the App
 
 ### Prerequisites
-- Node.js 18+
+- Node.js 20.19.4+
 - **Expo SDK 54.** This project targets SDK 54 (`expo ~54.0`).
 - Expo Go on your device. **On Android, the Play Store build of Expo Go may be a newer SDK that cannot open SDK 54 projects. Install the SDK 54 Expo Go client** (from the Expo Go releases/versions page) instead of the latest Play Store version. On iOS, use an Expo Go version that supports SDK 54, or an iOS simulator.
 
@@ -652,10 +645,10 @@ Expected V1 classifications (the hybrid verdict matches V1 for Critical, High, a
 | `https://google.com@evil.xyz` | Critical | @ symbol credential trap |
 | `https://paypa1.xyz/account/verify` | Critical | Character substitution |
 | `https://malicious.net/login?next=https://paypal.com` | Critical | Open redirect to trusted brand |
-| `https://bit.ly/3xK8abc` | Moderate | URL shortener |
-| `https://this-is-a-very-long-domain-with-many-hyphens.com` | Low to Moderate | Structural anomalies only |
+| `https://bit.ly/3xK8abc` | Low | URL shortener |
+| `https://this-is-a-very-long-domain-with-many-hyphens.com` | Moderate | Structural anomalies only |
 | `https://accounts.google.com/signin/v2/challenge` | Low | Suppressed, trusted root |
-| `https://github.com/login` | Low | Suppressed, trusted root |
+| `https://github.com/login` | Low | No signals, trusted root |
 
 ---
 
@@ -667,7 +660,7 @@ Speed, privacy, and offline reliability. A network-dependent scanner adds latenc
 ### Why a Flat-JSON Random Forest Alongside Heuristics?
 Heuristics alone are fully explainable but rigid: fixed weights cannot capture interactions between features, and each rule can be evaded individually. A learned model captures those interactions but is opaque and, on its own, can be pushed across its decision boundary by adversarial URL mutations. SALVATORE pairs the two:
 
-- **Interpretable V1 core.** Every V1 risk point traces to a named signal and reason.
+- **Interpretable V1 core.** V1 scores come from named signals with reasons, plus fixed rules (correlation boost, severity floor, trust dampening).
 - **Pure-TypeScript, flat-array forest.** Trees are stored as parallel numeric arrays and traversed with a simple loop. Inference needs no native C++ runtime or TFLite/ONNX binary, which keeps the app compatible with Expo Go and avoids binary bloat. The model file is kept under 150,000 bytes.
 - **Explainable ML.** Saabas path contributions attribute each prediction to specific features, so the model is also inspectable: the UI lists its top 5 factors with the points and direction of each.
 - **ML can only raise a verdict.** It cannot change V1 Critical, High, or Low, and it cannot lower Moderate. A URL mutation that fools the forest therefore cannot reduce the verdict V1 has given.
