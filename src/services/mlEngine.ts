@@ -55,7 +55,6 @@ export function predictUrlMl(
   const start = Date.now();
   const nTrees = model.trees.length;
   let probSum = 0;
-  const absSum: Record<string, number> = {};
   const signedSum: Record<string, number> = {};
 
   for (const tree of model.trees) {
@@ -72,7 +71,6 @@ export function predictUrlMl(
     }
     probSum += tree.value[node];
     for (const [name, d] of Object.entries(perTree)) {
-      absSum[name] = (absSum[name] ?? 0) + Math.abs(d);
       signedSum[name] = (signedSum[name] ?? 0) + d;
     }
   }
@@ -81,9 +79,10 @@ export function predictUrlMl(
   const dist = Math.abs(probability - 0.5);
   const confidence: ConfidenceLevel = dist >= 0.3 ? 'High' : dist >= 0.15 ? 'Moderate' : 'Low';
 
-  const topFeatures = Object.keys(absSum)
-    .sort((a, b) => absSum[b] - absSum[a])
-    .slice(0, 3)
+  // Ranked by the size of the net contribution, which is the number shown to the user.
+  const topFeatures = Object.keys(signedSum)
+    .sort((a, b) => Math.abs(signedSum[b]) - Math.abs(signedSum[a]))
+    .slice(0, 5)
     .map(n => ({
       name: n as FeatureName,
       contribution: signedSum[n] / nTrees,

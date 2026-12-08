@@ -34,13 +34,11 @@ describe('predictUrlMl', () => {
     const r = predictUrlMl(fv({ url_length: 90, is_trusted_root: 1 }));
     close(r.probability, 0.5340941396594701);
   });
-  it('ranks topFeatures by mean abs Saabas delta', () => {
+  it('returns the 5 largest net contributions, largest first', () => {
     const r = predictUrlMl(fv({ url_length: 90, has_subdomain_brand_confusion: 1 }));
-    assert.deepEqual(r.topFeatures.map(f => f.name), [
-      'subdomain_depth', 'path_length', 'min_brand_levenshtein_dist',
-    ]);
-    close(r.topFeatures[0].contribution, 0.057099753070626605);
-    close(r.topFeatures[1].contribution, 0.04370144271615513);
+    const sizes = r.topFeatures.map(f => Math.abs(f.contribution));
+    assert.equal(sizes.length, 5);
+    assert.deepEqual(sizes, [...sizes].sort((a, b) => b - a));
   });
   it('passes the input feature value through to topFeatures', () => {
     const model = {

@@ -130,14 +130,14 @@ salvatore-url-analyzer/
 +-- src/
 |   +-- screens/
 |   |   +-- HomeScreen.tsx        # URL input + validation + analysis trigger
-|   |   +-- ResultScreen.tsx      # Single-verdict report, model details drawer, Copy Report
+|   |   +-- ResultScreen.tsx      # Single-verdict report, Model Analysis section, Copy Report
 |   |   +-- BenchmarksScreen.tsx  # Offline model benchmark display
 |   |   +-- ThreatInfoScreen.tsx  # Threat Encyclopedia (collapsible, auto-scroll)
 |   |
 |   +-- components/
 |   |   +-- RiskCard.tsx          # V1 score dial, risk level, confidence badge
 |   |   +-- RiskGauge.tsx         # Gauge primitive
-|   |   +-- MlPredictionCard.tsx  # Collapsible model details drawer (top factors)
+|   |   +-- ModelAnalysisSection.tsx # Experimental model score and top 5 factors
 |   |   +-- BreakdownItem.tsx     # Single heuristic finding + info button
 |   |   +-- BrandImpersonationCard.tsx
 |   |   +-- PathAnalysisCard.tsx
@@ -152,6 +152,7 @@ salvatore-url-analyzer/
 |   |   +-- scoringEngine.ts      # Weighted accumulation + severity floors
 |   |   +-- featureExtractor.ts   # V2: 20-feature deterministic extractor
 |   |   +-- mlEngine.ts           # V2: RF inference, Saabas attributions, hybrid verdict, display risk
+|   |   +-- modelAnalysis.ts      # V2: model score, verdict note, factor text, report lines
 |   |
 |   +-- constants/                # Static reference data
 |   |   +-- brands.ts
@@ -163,6 +164,7 @@ salvatore-url-analyzer/
 |   +-- data/
 |   |   +-- threatDatabase.ts     # Encyclopedia content
 |   |   +-- rf_model.json         # Flat-array Random Forest (100 trees)
+|   |   +-- modelFeatureInfo.ts   # Plain-language names and explanations for the 20 features
 |   |   +-- benchmarks/
 |   |       +-- metrics.json              # Engine metrics
 |   |       +-- robustness_metrics.json   # Mutation robustness
@@ -187,7 +189,7 @@ salvatore-url-analyzer/
 +-- docs/
 |   +-- FEATURE_SPEC.md           # Feature extraction specification (source of truth for parity)
 |
-+-- tests/                        # 109 unit tests (node:test via tsx)
++-- tests/                        # 115 unit tests (node:test via tsx)
 |   +-- fixtures/fixture.json
 |   +-- heuristics.test.ts
 |   +-- brandImpersonation.test.ts
@@ -195,6 +197,7 @@ salvatore-url-analyzer/
 |   +-- scoring.test.ts
 |   +-- featureExtractor.test.ts
 |   +-- mlEngine.test.ts
+|   +-- modelAnalysis.test.ts
 |   +-- test_feature_parity.py    # Python feature extractor parity (run separately)
 |
 +-- assets/images/                # App icons, splash screen assets
@@ -354,7 +357,7 @@ HIGH_CONFIDENCE_SIGNALS (@ symbol, typosquatting, etc.) -> +10 bonus
 
 - **Model format.** `rf_model.json` stores each tree as flat parallel arrays (`feature`, `threshold`, `left`, `right`, `value`), with `-2` marking a leaf. There is no object graph, no native module, and no runtime model parser beyond `JSON`.
 - **Traversal.** For each tree, start at node 0 and follow `features[name] <= threshold` to the left child, otherwise the right child, until a leaf. The forest probability is the mean of leaf values across trees.
-- **Saabas attributions.** At each step, the change in node value (`value[child] - value[parent]`) is credited to the splitting feature. Deltas are summed per feature per tree, then averaged across trees. The three features with the largest mean absolute contribution are returned as `topFeatures`, each with its signed mean contribution and the observed feature value.
+- **Saabas attributions.** At each step, the change in node value (`value[child] - value[parent]`) is credited to the splitting feature. Deltas are summed per feature per tree, then averaged across trees. The five features with the largest absolute mean contribution are returned as `topFeatures`, each with its signed mean contribution and the observed feature value.
 - **Output.** `MlPrediction` carries `probability`, `isMalicious` (probability >= 0.5), a `confidence` level derived from distance to 0.5, `latencyMs`, and `topFeatures`.
 - **Size budget.** The model is kept under 150,000 bytes (currently 145,361) so it ships inside the Expo Go bundle with pure TypeScript inference.
 
@@ -470,7 +473,7 @@ A rise in detection is not by itself an improvement. Where the false-positive ra
 | `wikipedia.org` | 0.64 | 0.29 |
 | `amazon.com` | 0.65 | 0.34 |
 
-A likely cause is the training data: `ml/data/README.md` records that every legitimate URL in the PhiUSIIL training split is an HTTPS `www.` homepage. The result screen does not display the model's output as a verdict, and a V1 Low result stays Low. The model details drawer can still show factors raising the model's estimate for a well-known site.
+A likely cause is the training data: `ml/data/README.md` records that every legitimate URL in the PhiUSIIL training split is an HTTPS `www.` homepage. The model cannot change a V1 Low result, but the Model Analysis section does show its score and factors. A well-known site can therefore show a Low verdict beside a model score above 50. Factors can also run against intuition: for `https://github.com`, being on the trusted domain list *raises* the model score.
 
 **Phishing URLs with paths are often missed.** On the PhiUSIIL test, the model missed 3,069 of 5,049 phishing URLs that have a path (60.8%, computed), against 376 of 10,115 at the root path (3.7%, computed).
 
@@ -492,12 +495,15 @@ A likely cause is the training data: `ml/data/README.md` records that every legi
 URL input with real-time validation via `validators.ts`. On submit it calls `analyzeUrl()` and routes to the result page with the serialized V1 `AnalysisReport`. Provides navigation to Model Benchmarks and the Threat Encyclopedia.
 
 ### `ResultScreen.tsx`
-Deserializes the V1 report, then runs `extractFeatures()`, `predictUrlMl()`, and `computeHybridVerdict()` locally. Renders a single `RiskCard` with the level, risk score, and color from `computeDisplayRisk()`. When the model raised the result, the line "Raised to High by the on-device model." appears under the card. Suppression context, brand impersonation, path analysis, and structural heuristic findings follow, then the collapsed model details drawer. The action bar provides:
+Deserializes the V1 report, then runs `extractFeatures()`, `predictUrlMl()`, and `computeHybridVerdict()` locally. Renders a single `RiskCard` with the level, risk score, and color from `computeDisplayRisk()`. When the model raised the result, the line "Raised to High by the on-device model." appears under the card. Suppression context, brand impersonation, path analysis, and structural heuristic findings follow, then the Model Analysis section. The action bar provides:
 - **Model Benchmarks** and **Threat Encyclopedia** navigation.
-- **Copy Report**: copies a plain-text report to the clipboard containing the URL, risk level, risk score, the raised note when it applies, the triggered signals, and the top 3 model factors with the direction of each.
+- **Copy Report**: copies a plain-text report to the clipboard containing the URL, risk level, risk score, the raised note when it applies, the triggered signals, and the Model Analysis (labelled experimental): model score, verdict note, and the top 5 factors with value, points, and direction.
 
-### `MlPredictionCard.tsx`
-A Reanimated collapsible drawer titled "Model details (experimental)", collapsed by default. It lists the top 3 factors, each with a formatted feature name, observed value, and a bar (red raises the model's estimate of risk, green lowers it). It shows no probability or score.
+### `ModelAnalysisSection.tsx`
+The "Model Analysis" section, labelled experimental and styled like the heuristic findings. Its data comes from `modelAnalysis.ts`.
+- **Header.** The model score out of 100 (the forest output times 100, rounded down; not a probability of phishing) and one line saying whether the model raised the verdict. At 50 or above without an upgrade, it says the rule-based verdict applies because the model only upgrades Moderate results at 70 or above.
+- **Factors.** The top 5, each with a plain-language name, this URL's value, its contribution in points, and whether it raises or lowers risk. Points do not add up to the score, because the other features and the forest's starting value are not listed.
+- **Explanations.** Tapping a factor shows what it measures, from `src/data/modelFeatureInfo.ts`. That text makes no safe-or-dangerous claim, since the direction depends on the URL and comes only from the model's contribution.
 
 ### `BenchmarksScreen.tsx`
 Offline benchmark display, read entirely from bundled JSON:
@@ -518,7 +524,7 @@ V1 presentation components: score dial with risk level and confidence badge; a s
 
 | Command | Purpose |
 |---|---|
-| `npm test` | Runs the 109 unit tests (`node --import tsx --test tests/*.test.ts`) covering V1 engines and the V2 extractor and ML engine |
+| `npm test` | Runs the 115 unit tests (`node --import tsx --test tests/*.test.ts`) covering V1 engines and the V2 extractor, ML engine, and model analysis text |
 | `npx tsc --noEmit` | Type check |
 | `python -m unittest tests.test_feature_parity.FeatureParity.test_fixtures` | Checks the Python feature extractor against the fixtures (needs the packages in `ml/requirements.txt`) |
 | `npx tsx scripts/extract_batch.ts <input.txt\|csv> <output.json>` | Offline batch feature extraction. Output: `[{ url, features: number[20] }]` |
@@ -573,7 +579,7 @@ V1 types are frozen; V2 types are append-only. Every V1 engine emits `HeuristicR
 ### Design Principle
 > **V1 scores are weighted heuristic suspicion indicators, not probabilities of maliciousness.**
 
-A score of 60 means the URL exhibits indicator patterns that collectively score 60 on a suspicion-weighted scale, not a 60% chance of phishing. The displayed number is likewise a risk score. The model's internal output, the mean leaf value across the forest's trees, is used only to decide the Moderate-to-High upgrade and the direction of the listed factors. It has not been checked for calibration.
+A score of 60 means the URL exhibits indicator patterns that collectively score 60 on a suspicion-weighted scale, not a 60% chance of phishing. The displayed number is likewise a risk score. The model's output, the mean leaf value across the forest's trees, decides the Moderate-to-High upgrade and is shown separately as the experimental model score out of 100. It has not been checked for calibration, so it is not a probability either.
 
 ### Two Independent V1 Axes
 
@@ -663,7 +669,7 @@ Heuristics alone are fully explainable but rigid: fixed weights cannot capture i
 
 - **Interpretable V1 core.** Every V1 risk point traces to a named signal and reason.
 - **Pure-TypeScript, flat-array forest.** Trees are stored as parallel numeric arrays and traversed with a simple loop. Inference needs no native C++ runtime or TFLite/ONNX binary, which keeps the app compatible with Expo Go and avoids binary bloat. The model file is kept under 150,000 bytes.
-- **Explainable ML.** Saabas path contributions attribute each prediction to specific features, so the model is also inspectable: the UI lists its top 3 factors and the direction of each.
+- **Explainable ML.** Saabas path contributions attribute each prediction to specific features, so the model is also inspectable: the UI lists its top 5 factors with the points and direction of each.
 - **ML can only raise a verdict.** It cannot change V1 Critical, High, or Low, and it cannot lower Moderate. A URL mutation that fools the forest therefore cannot reduce the verdict V1 has given.
 
 ### Why Expo / React Native?
