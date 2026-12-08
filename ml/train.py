@@ -23,8 +23,8 @@ MODELS = ML / 'models'
 PARAMS = dict(n_estimators=100, max_depth=14, min_samples_leaf=2, random_state=42, n_jobs=1)
 
 
-def rows(split):
-    with (DATA / 'splits' / f'{split}.csv').open(newline='') as f:
+def rows(split, directory=DATA/'splits'):
+    with (directory / f'{split}.csv').open(newline='') as f:
         records = list(csv.DictReader(f))
     return [r['url'] for r in records], np.array([int(r['label']) for r in records])
 
@@ -60,7 +60,7 @@ def export(model):
             return int(x) if float(x).is_integer() else float(x)
         trees.append(dict(feature=t.feature.tolist(), threshold=list(map(compact, t.threshold)),
                           value=list(map(compact, p)), left=t.children_left.tolist(), right=t.children_right.tolist()))
-    obj = dict(version=1, model_version='salvatore-multisource-v5', classes=[0, 1], n_features=20,
+    obj = dict(version=1, model_version=getattr(model, 'salvatore_version', 'salvatore-multisource-v5'), classes=[0, 1], n_features=20,
                feature_names=NAMES, n_estimators=len(trees), n_trees=len(trees), trees=trees)
     return json.dumps(obj, separators=(',', ':'), allow_nan=False).encode()
 

@@ -1,0 +1,176 @@
+{
+  "split_summary": {
+    "train": {
+      "rows": 128934,
+      "domains": 82978,
+      "benign": 81229,
+      "phishing": 47705,
+      "earliest": "2024-07-02",
+      "latest": "2025-07-31"
+    },
+    "val": {
+      "rows": 2508,
+      "domains": 2508,
+      "benign": 1254,
+      "phishing": 1254,
+      "earliest": "2025-08-01",
+      "latest": "2025-09-08"
+    },
+    "test": {
+      "rows": 10000,
+      "domains": 10000,
+      "benign": 5000,
+      "phishing": 5000,
+      "earliest": "2025-10-01",
+      "latest": "2025-12-16"
+    }
+  },
+  "models": {
+    "previous": {
+      "model_sha256": "7124cb3fecda81d7cb8d590c53008fac976873b389f979efe9510252ec5cce24",
+      "default": {
+        "accuracy": 0.7212,
+        "precision": 0.7807106598984772,
+        "recall": 0.6152,
+        "f1": 0.6881431767337808,
+        "fpr": 0.1728,
+        "fnr": 0.3848,
+        "roc_auc": 0.7328519199999999,
+        "pr_auc": 0.7833905404693289,
+        "confusion_matrix": {
+          "tn": 4136,
+          "fp": 864,
+          "fn": 1924,
+          "tp": 3076
+        },
+        "median_latency_ms": 0.055916999999979566
+      },
+      "threshold": 0.7217769065266756,
+      "validated_threshold": {
+        "accuracy": 0.5816,
+        "precision": 0.9503311258278145,
+        "recall": 0.1722,
+        "f1": 0.29156789705384356,
+        "fpr": 0.009,
+        "fnr": 0.8278,
+        "roc_auc": 0.7328519199999999,
+        "pr_auc": 0.7833905404693289,
+        "confusion_matrix": {
+          "tn": 4955,
+          "fp": 45,
+          "fn": 4139,
+          "tp": 861
+        },
+        "median_latency_ms": 0.055916999999979566
+      },
+      "validation_fpr": 0.009569377990430622,
+      "hybrid_arbitration": true,
+      "hybrid_high_or_critical": {
+        "accuracy": 0.5396,
+        "tp": 408,
+        "fp": 12,
+        "fn": 4592,
+        "tn": 4988
+      },
+      "test_slices": {
+        "https": {
+          "benign": 4943,
+          "phishing": 3798,
+          "false_positives": 809,
+          "missed": 1832
+        },
+        "login": {
+          "benign": 185,
+          "phishing": 88,
+          "false_positives": 19,
+          "missed": 52
+        },
+        "checkout": {
+          "benign": 12,
+          "phishing": 6,
+          "false_positives": 0,
+          "missed": 6
+        },
+        "password_reset": {
+          "benign": 7,
+          "phishing": 1,
+          "false_positives": 1,
+          "missed": 1
+        }
+      }
+    },
+    "official_phresh": {
+      "model_sha256": "c087563e7e8d6bbc29b232cdddf999b10cbf9c0eaf0067c4fb12935bc9928366",
+      "default": {
+        "accuracy": 0.7922,
+        "precision": 0.752157404211253,
+        "recall": 0.8716,
+        "f1": 0.8074856401704651,
+        "fpr": 0.2872,
+        "fnr": 0.1284,
+        "roc_auc": 0.8888332000000001,
+        "pr_auc": 0.8921900827856389,
+        "confusion_matrix": {
+          "tn": 3564,
+          "fp": 1436,
+          "fn": 642,
+          "tp": 4358
+        },
+        "median_latency_ms": 0.05079200000000128
+      },
+      "threshold": 0.779372227447663,
+      "validated_threshold": {
+        "accuracy": 0.6762,
+        "precision": 0.9681190223166843,
+        "recall": 0.3644,
+        "f1": 0.5294972391746585,
+        "fpr": 0.012,
+        "fnr": 0.6356,
+        "roc_auc": 0.8888332000000001,
+        "pr_auc": 0.8921900827856389,
+        "confusion_matrix": {
+          "tn": 4940,
+          "fp": 60,
+          "fn": 3178,
+          "tp": 1822
+        },
+        "median_latency_ms": 0.05079200000000128
+      },
+      "validation_fpr": 0.009569377990430622,
+      "hybrid_arbitration": true,
+      "hybrid_high_or_critical": {
+        "accuracy": 0.554,
+        "tp": 556,
+        "fp": 16,
+        "fn": 4444,
+        "tn": 4984
+      },
+      "test_slices": {
+        "https": {
+          "benign": 4943,
+          "phishing": 3798,
+          "false_positives": 1379,
+          "missed": 642
+        },
+        "login": {
+          "benign": 185,
+          "phishing": 88,
+          "false_positives": 20,
+          "missed": 37
+        },
+        "checkout": {
+          "benign": 12,
+          "phishing": 6,
+          "false_positives": 0,
+          "missed": 5
+        },
+        "password_reset": {
+          "benign": 7,
+          "phishing": 1,
+          "false_positives": 1,
+          "missed": 1
+        }
+      }
+    }
+  }
+}

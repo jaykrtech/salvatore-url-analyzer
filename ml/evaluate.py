@@ -79,7 +79,7 @@ def transformed(url, family):
     return urlunsplit(u._replace(path=path)) if path != u.path else None
 
 
-def robustness(urls, y, base_rf, base_v1):
+def robustness(urls, y, base_rf, base_v1, model_path=None):
     families, scenarios = [], {}
     for name in ('Homoglyph Substitution', 'Hyphen Insertion', 'Subdomain Brand Prepend',
                  'Path Auth Expansion', 'Percent-Encoding Obfuscation'):
@@ -102,7 +102,7 @@ def robustness(urls, y, base_rf, base_v1):
             writer.writerow(['url','label'])
             writer.writerows(zip(variants, labels))
         vs, timing = v1('mutation', WORK/'variants.csv', variants, labels)
-        rs, rt = app_scores(variants)
+        rs, rt = app_scores(variants, model_path)
         vm, rm = metrics(labels, vs, 51, timing), metrics(labels, rs, .5, rt)
         positives = np.array(indices)[labels == 1]
         orig_v = float(np.mean(base_v1[positives] >= 51))
@@ -122,7 +122,7 @@ def robustness(urls, y, base_rf, base_v1):
             if isinstance(link, str) and link.startswith(('https://github.com/sponsors/', 'https://opencollective.com/')):
                 funding.add(link)
     if funding:
-        probs, _ = app_scores(sorted(funding))
+        probs, _ = app_scores(sorted(funding), model_path)
         alerts = int(sum(probs >= .5))
         scenarios['package_funding_links'] = dict(
             description='Unique GitHub Sponsors and Open Collective funding links in package-lock.json, assumed benign',
@@ -130,7 +130,7 @@ def robustness(urls, y, base_rf, base_v1):
             recall=None, false_positive_rate=alerts/len(probs))
     fixture = json.loads((ROOT/'tests/fixtures/fixture.json').read_text())
     cases = [(r['category'], r['url']) for r in fixture] + [('malformed', '')]
-    fp, _ = app_scores([url for _, url in cases])
+    fp, _ = app_scores([url for _, url in cases], model_path)
     for cat in sorted(set(c for c, _ in cases)):
         scores = [float(p) for (c, _), p in zip(cases, fp) if c == cat]
         scenarios[cat] = dict(description='Unlabeled parser fixture', n_samples=len(scores), accuracy=None,
@@ -139,45 +139,45 @@ def robustness(urls, y, base_rf, base_v1):
                 invariants=dict(no_nan_or_infinity=True, max_input_length_tested=max(len(u) for _, u in cases)))
 
 
-def main():
+def main(output=ML, models=MODELS, splits=DATA/'splits', composition=None):
     WORK.mkdir(parents=True, exist_ok=True)
-    model = joblib.load(MODELS/'rf_baseline.joblib')
-    assert export(model) == (ML/'rf_model.json').read_bytes()
-    uv, yv = rows('val')
-    vp, _ = app_scores(uv)
-    vs, _ = v1('val', DATA/'splits/val.csv', uv, yv)
+    model = joblib.load(models/'rf_baseline.joblib')
+    assert export(model) == (output/'rf_model.json').read_bytes()
+    uv, yv = rows('val', splits)
+    vp, _ = app_scores(uv, output/'rf_model.json')
+    vs, _ = v1('val', splits/'val.csv', uv, yv)
     primary = vs >= 51
     hybrid = primary | ((vs >= 26) & (vs <= 50) & (vp >= .7))
     base_f1, trial_f1 = map(float, (f1_score(yv, primary), f1_score(yv, hybrid)))
     base_fpr, trial_fpr = map(float, (primary[yv == 0].mean(), hybrid[yv == 0].mean()))
     arbitration = dict(val_f1_v1=base_f1, val_f1_hybrid=trial_f1, val_fpr_v1=base_fpr, val_fpr_hybrid=trial_fpr,
                        enable_arbitration=trial_f1 > base_f1 and trial_fpr <= base_fpr)
-    urls, y = rows('test')
-    rf, latency = app_scores(urls)
+    urls, y = rows('test', splits)
+    rf, latency = app_scores(urls, output/'rf_model.json')
     sklearn_p = model.predict_proba(matrix(urls))[:, 1]
     diff = float(np.max(np.abs(sklearn_p-rf)))
     assert diff <= 1e-12 and np.array_equal(sklearn_p >= .5, rf >= .5), diff
-    scores, time_v1 = v1('test', DATA/'splits/test.csv', urls, y)
+    scores, time_v1 = v1('test', splits/'test.csv', urls, y)
     rm = metrics(y, rf, .5, latency)
-    split_n = len(rows('train')[0])
+    split_n = len(rows('train', splits)[0])
     out = dict(version=1, model='rf_model.json', threshold=.5, **rm, rf_baseline=rm,
                dataset=dict(n_train=split_n, n_test=len(y), phishing_ratio=float(y.mean())),
                dataset_summary=dict(total=split_n+len(yv)+len(y), train=split_n, val=len(yv), test=len(y),
                                     benign_test=int(sum(y==0)), phishing_test=int(sum(y==1))),
                v1_primary=metrics(y, scores, 51, time_v1), v1_sensitive=metrics(y, scores, 26, time_v1),
-               model_size_bytes=(ML/'rf_model.json').stat().st_size, python_ts_parity_max_abs_diff=diff,
-               hybrid_validation=arbitration, selection=json.loads((MODELS/'selection.json').read_text()),
+               model_size_bytes=(output/'rf_model.json').stat().st_size, python_ts_parity_max_abs_diff=diff,
+               hybrid_validation=arbitration, selection=json.loads((models/'selection.json').read_text()),
                max_leaf_nodes=model.max_leaf_nodes, ablation=dict(combined_20=rm))
     selected = max((c for c in out['selection'] if c['bytes'] < 150000),
                    key=lambda c: c['selection_score'])
-    out['training_composition'] = dict(original_rows=split_n, path_variants=selected['augmented_rows'],
+    out['training_composition'] = composition or dict(original_rows=split_n, path_variants=selected['augmented_rows'],
                                        external_originals=selected['external_original_rows'],
                                        external_scheme_variants=selected['external_scheme_variants'],
                                        external_weight_fraction=selected['external_weight'],
                                        fusion_rows=selected['fusion_rows'], fusion_weight_fraction=selected['fusion_weight'], modern_originals=selected['modern_rows'],
                                        modern_weight_fraction=selected['modern_weight'])
     for name, offset in [('lexical_10', 0), ('derived_10', 10)]:
-        ab = json.loads(export(joblib.load(MODELS/f'{name}.joblib')))
+        ab = json.loads(export(joblib.load(models/f'{name}.joblib')))
         for t in ab['trees']:
             t['feature'] = [i + offset if i >= 0 else i for i in t['feature']]
         save(WORK/'ablation.json', ab)
@@ -191,12 +191,12 @@ def main():
     for key, mask in [('non_root_path', paths), ('root_path', ~paths)]:
         out['path_slices'][key] = dict(n_benign=int(sum(mask & (y==0))), n_phishing=int(sum(mask & (y==1))),
                                        fp=int(sum(mask & (y==0) & (rf>=.5))), fn=int(sum(mask & (y==1) & (rf<.5))))
-    robust = robustness(urls, y, rf, scores)
+    robust = robustness(urls, y, rf, scores, output/'rf_model.json')
     groups = defaultdict(list)
     for i in np.flatnonzero((rf >= .5) != (scores >= 51)):
         err = ('rf' if (rf[i] >= .5) != y[i] else 'v1') + ('_fn' if y[i] else '_fp')
         groups[err].append(i)
-    with (ML/'disagreement_cases.csv').open('w', newline='') as f:
+    with (output/'disagreement_cases.csv').open('w', newline='') as f:
         w = csv.writer(f)
         w.writerow(['url','label','v1_score','v1_primary','rf_probability','rf_prediction','error'])
         for err, indices in sorted(groups.items()):
@@ -204,8 +204,8 @@ def main():
             for i in ranked[:50]:
                 w.writerow([urls[i], y[i], scores[i], int(scores[i]>=51), rf[i], int(rf[i]>=.5), err])
     for report, filename in [(out, 'metrics.json'), (robust, 'robustness_metrics.json')]:
-        report['model_sha256'] = hashlib.sha256((ML/'rf_model.json').read_bytes()).hexdigest()
-        save(ML/filename, report)
+        report['model_sha256'] = hashlib.sha256((output/'rf_model.json').read_bytes()).hexdigest()
+        save(output/filename, report)
 
 
 if __name__ == '__main__':
