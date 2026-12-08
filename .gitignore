@@ -44,3 +44,11 @@ app-example
 
 # experiment outputs
 experiments/
+
+# Local ML inputs, environments and Python model binaries
+/ml/data/*
+!/ml/data/README.md
+!/ml/data/prepare_dataset.py
+/ml/models/
+/ml/.venv/
+__pycache__/
